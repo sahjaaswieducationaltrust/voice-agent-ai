@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voice Trainer</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#/calls">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="12" width="3" height="8" rx="1.5"/><rect x="9" y="7" width="3" height="18" rx="1.5"/><rect x="15" y="3" width="3" height="26" rx="1.5"/><rect x="21" y="9" width="3" height="14" rx="1.5"/><rect x="27" y="13" width="3" height="6" rx="1.5"/></svg>
+      <span>Voice Trainer</span>
+    </a>
+    <nav class="nav">
+      <a href="#/calls" data-nav="calls"><span class="ico">☎</span>Practice calls</a>
+      <a href="#/lab" data-nav="lab"><span class="ico">◎</span>Accent lab</a>
+      <a href="#/replay" data-nav="replay"><span class="ico">▤</span>Recorded calls</a>
+      <a href="#/voices" data-nav="voices"><span class="ico">♪</span>Voices</a>
+    </nav>
+    <div class="health" id="health">
+      <div class="health-title">System</div>
+      <div class="health-list" id="health-list"><div class="h-row"><i class="pip wait"></i>Checking…</div></div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <!-- PRACTICE CALLS -->
+    <section class="page" data-page="calls">
+      <header class="page-head">
+        <div>
+          <div class="kicker">Practice calls</div>
+          <h1>Who's on the line today?</h1>
+          <p class="sub">Pick a caller. They speak first. Talk naturally and interrupt whenever you need to. Words appear on screen as they're spoken.</p>
+        </div>
+        <div class="tip"><b>Tip</b> Wear a headset so the caller's voice isn't picked up by your microphone.</div>
+      </header>
+      <div id="scenario-list" class="scenario-list"></div>
+      <div class="section-title">Quick accent calls <a href="#/lab">Open the accent lab →</a></div>
+      <div id="accent-strip" class="accent-strip"></div>
+    </section>
+
+    <!-- ACCENT LAB -->
+    <section class="page" data-page="lab" hidden>
+      <header class="page-head">
+        <div>
+          <div class="kicker">Accent lab</div>
+          <h1>Check each accent before a demo</h1>
+          <p class="sub">Click a place on the map to hear its sample lines, run a speech round-trip check, test your own slang, or start a short call with a local caller.</p>
+        </div>
+      </header>
+      <div class="lab">
+        <div class="map-wrap">
+          <div id="tile-map" class="tile-map"></div>
+          <div class="map-legend"><span><i class="lg own"></i>Regional voice assigned</span><span><i class="lg stock"></i>Stock British voice</span></div>
+        </div>
+        <div id="region-detail" class="region-detail">
+          <div class="empty">Select a place on the map.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECORDED CALLS -->
+    <section class="page" data-page="replay" hidden>
+      <header class="page-head">
+        <div>
+          <div class="kicker">Recorded calls</div>
+          <h1>Practise against a real customer recording</h1>
+          <p class="sub">Upload a recording of a customer. We transcribe it, play each customer line, and you speak your reply. You can also let the AI take over as that customer and keep the call going live.</p>
+        </div>
+      </header>
+      <div class="steps" id="replay-steps">
+        <span data-step="1" class="on">1 Upload</span><span data-step="2">2 Review</span><span data-step="3">3 Practise</span>
+      </div>
+      <div id="replay-upload" class="panel">
+        <label class="drop" id="drop">
+          <input type="file" id="replay-file" accept="audio/*,video/*" hidden />
+          <div class="drop-ico">⇪</div>
+          <div><b>Drop a recording here</b> or click to choose</div>
+          <div class="muted small">MP3, WAV, M4A, OGG or WebM, up to 60 MB</div>
+          <div id="drop-file" class="drop-file"></div>
+        </label>
+        <div class="row gap">
+          <label class="field">Customer's accent (improves slang recognition)
+            <select id="replay-region"><option value="">General UK</option></select>
+          </label>
+          <button class="btn primary" id="btn-transcribe" disabled>Transcribe recording</button>
+        </div>
+        <div id="replay-upload-msg" class="msg"></div>
+      </div>
+      <div id="replay-review" class="panel" hidden>
+        <div class="row between">
+          <div>
+            <h3>Who is who?</h3>
+            <p class="muted small" id="replay-meta"></p>
+            <p class="muted small">Set a role per speaker, or click any line's label to change just that line.</p>
+          </div>
+          <div id="speaker-roles" class="speaker-roles"></div>
+        </div>
+        <div id="replay-utterances" class="utterances"></div>
+        <div class="row gap end">
+          <button class="btn ghost" id="btn-replay-reset">Upload another</button>
+          <button class="btn" id="btn-continue-live">Continue live with AI customer</button>
+          <button class="btn primary" id="btn-practise">Practise replying</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VOICES -->
+    <section class="page" data-page="voices" hidden>
+      <header class="page-head">
+        <div>
+          <div class="kicker">Voices</div>
+          <h1>Voice library</h1>
+          <p class="sub">Choose a voice for each caller and accent. Clone a voice from a consented recording, or paste a voice ID from ElevenLabs or Cartesia.</p>
+        </div>
+      </header>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>Clone from a recording</h3>
+          <p class="muted small" id="clone-note">1–5 clean clips, about 1–3 minutes in total, one speaker, no music. Uses ElevenLabs.</p>
+          <form id="clone-form" class="form">
+            <label class="field">Voice name <input type="text" name="label" placeholder="e.g. Danny, Scouse male" required /></label>
+            <label class="field">Accent / region <select name="region" class="region-select"></select></label>
+            <label class="field">Audio samples <input type="file" name="samples" accept="audio/*" multiple required /></label>
+            <label class="field">Whose voice is this? <input type="text" name="consentSpeaker" placeholder="Speaker's full name" required /></label>
+            <label class="check"><input type="checkbox" name="consentConfirmed" value="true" required /><span>The speaker has given permission for their voice to be cloned and used in this training tool.</span></label>
+            <div class="row gap"><button class="btn primary" type="submit">Clone voice</button><span class="msg" id="clone-msg"></span></div>
+          </form>
+        </div>
+        <div class="panel">
+          <h3>Add an existing voice ID</h3>
+          <form id="add-form" class="form">
+            <label class="field">Provider
+              <select name="provider"><option value="eleven_labs">ElevenLabs</option><option value="cartesia">Cartesia</option><option value="deepgram">Deepgram model (e.g. aura-2-draco-en)</option></select>
+            </label>
+            <label class="field">Voice ID <input type="text" name="voiceId" required /></label>
+            <label class="field">Label <input type="text" name="label" required /></label>
+            <label class="field">Accent / region <select name="region" class="region-select"></select></label>
+            <label class="field">Whose voice is this? <input type="text" name="consentSpeaker" placeholder="Speaker's name, or 'stock voice'" /></label>
+            <label class="check"><input type="checkbox" name="consentConfirmed" value="true" /><span>If this is a cloned voice, the speaker gave permission.</span></label>
+            <div class="row gap"><button class="btn primary" type="submit">Add voice</button><span class="msg" id="add-msg"></span></div>
+          </form>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Who speaks with which voice</h3>
+        <table class="table" id="assign-table"><thead><tr><th>Caller</th><th>Used for</th><th>Voice</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="panel">
+        <h3>Library</h3>
+        <table class="table" id="voice-table"><thead><tr><th>Voice</th><th>Accent</th><th>Provider</th><th>Voice ID</th><th>Consent</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+
+    <!-- CALL SCREEN (AI call and recording practice) -->
+    <section class="page call-page" data-page="call" hidden>
+      <div class="call-bar">
+        <div class="avatar" id="call-avatar"></div>
+        <div class="call-who">
+          <div class="call-name" id="call-name"></div>
+          <div class="call-meta" id="call-meta"></div>
+        </div>
+        <div class="live-pill" id="live-pill"><i></i><span>Connecting</span></div>
+        <div class="call-timer" id="call-timer">00:00</div>
+        <button class="btn danger" id="btn-end">End call</button>
+      </div>
+      <div class="call-body">
+        <div class="call-side">
+          <div class="panel tight">
+            <div class="meter-row"><span class="meter-label caller">Caller</span><canvas id="meter-caller" width="260" height="44"></canvas></div>
+            <div class="meter-row"><span class="meter-label you">You</span><canvas id="meter-you" width="260" height="44"></canvas></div>
+            <div class="call-status" id="call-status">Connecting…</div>
+            <div class="row gap wrap" id="call-controls">
+              <button class="btn ghost" id="btn-mute">Mute mic</button>
+            </div>
+          </div>
+          <div class="panel tight">
+            <div class="kicker">Your task</div>
+            <p class="task" id="call-task"></p>
+          </div>
+          <div class="panel tight" id="latency-panel" hidden>
+            <div class="kicker">Response speed</div>
+            <div id="latency" class="latency"></div>
+          </div>
+          <div class="panel tight">
+            <div class="kicker">Slang heard on this call</div>
+            <div id="slang-heard" class="slang-heard"><span class="muted small">Slang words will appear here, with meanings.</span></div>
+          </div>
+        </div>
+        <div class="convo-wrap">
+          <div class="convo" id="convo"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEEDBACK -->
+    <section class="page" data-page="results" hidden>
+      <header class="page-head">
+        <div>
+          <div class="kicker">Call feedback</div>
+          <h1 id="res-title"></h1>
+        </div>
+        <div class="row gap"><button class="btn ghost" id="btn-res-again">Try again</button><button class="btn primary" id="btn-res-back">Back to calls</button></div>
+      </header>
+      <div id="res-loading" class="loading"><span class="spinner"></span>Scoring your call…</div>
+      <div id="res-error" class="alert" hidden></div>
+      <div id="res-body" hidden>
+        <div class="score-head">
+          <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle cx="60" cy="60" r="52" class="ring-fg" id="ring-fg"/></svg>
+          <div class="ring-num" id="res-score"></div>
+          <p class="headline" id="res-headline"></p>
+        </div>
+        <div id="res-criteria" class="criteria"></div>
+        <div class="grid-3">
+          <div class="panel"><h3 class="good">What went well</h3><ul id="res-strengths"></ul></div>
+          <div class="panel"><h3 class="warn">To improve</h3><ul id="res-improve"></ul></div>
+          <div class="panel" id="res-missed-wrap"><h3 class="bad">Missed actions</h3><ul id="res-missed"></ul></div>
+        </div>
+      </div>
+      <div class="section-title">Transcript</div>
+      <div class="convo static" id="res-convo"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

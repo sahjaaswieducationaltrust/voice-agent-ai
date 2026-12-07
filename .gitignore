@@ -1,0 +1,4 @@
+node_modules/
+.env
+data/voices.json
+data/uploads/

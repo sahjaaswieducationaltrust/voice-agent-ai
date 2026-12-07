@@ -1,0 +1,84 @@
+export const $ = (sel, el = document) => el.querySelector(sel);
+export const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+export const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+export const initials = (name = '') =>
+  name.split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+export const clock = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+export async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  const type = res.headers.get('content-type') || '';
+  const data = type.includes('application/json') ? await res.json() : await res.blob();
+  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  return data;
+}
+export const json = (body, method = 'POST') => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+let toastTimer;
+export function toast(text, isError = false) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.className = `toast${isError ? ' err' : ''}`;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), isError ? 7000 : 3500);
+}
+
+// ---------------------------------------------------------------------------
+// Slang glossary: highlight known UK slang in any text.
+// ---------------------------------------------------------------------------
+let lexRe = null;
+const lexMap = new Map();
+
+export async function loadLexicon() {
+  const entries = await api('/api/lexicon');
+  for (const e of entries) {
+    const k = e.term.toLowerCase();
+    const prev = lexMap.get(k);
+    if (prev) prev.region = [...new Set(`${prev.region}, ${e.region}`.split(', '))].join(', ');
+    else lexMap.set(k, { ...e });
+  }
+  const alts = [...lexMap.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  lexRe = new RegExp(`(?<![\\w'])(${alts.join('|')})(?![\\w'])`, 'gi');
+}
+
+// Returns { html, found: [{term, meaning, region}] }
+export function highlight(text) {
+  if (!lexRe || !text) return { html: esc(text), found: [] };
+  let html = '';
+  let last = 0;
+  const found = [];
+  for (const m of text.matchAll(lexRe)) {
+    const entry = lexMap.get(m[0].toLowerCase());
+    html += esc(text.slice(last, m.index));
+    html += `<mark class="slang" title="${esc(`${entry.meaning} · ${entry.region}`)}">${esc(m[0])}</mark>`;
+    last = m.index + m[0].length;
+    found.push(entry);
+  }
+  html += esc(text.slice(last));
+  return { html, found };
+}
+
+// Word-level comparison of expected vs heard text (for the accent round-trip check).
+const norm = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, ' ').replace(/'/g, '').split(/\s+/).filter(Boolean);
+export function compareWords(expected, heard) {
+  const a = norm(expected);
+  const b = norm(heard);
+  const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const marks = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length) {
+    if (j < b.length && a[i] === b[j]) { marks.push({ w: a[i], ok: true }); i++; j++; }
+    else if (j < b.length && dp[i][j + 1] >= dp[i + 1][j]) j++;
+    else { marks.push({ w: a[i], ok: false }); i++; }
+  }
+  const hits = marks.filter((m) => m.ok).length;
+  return { accuracy: a.length ? Math.round((hits / a.length) * 100) : 0, marks };
+}
