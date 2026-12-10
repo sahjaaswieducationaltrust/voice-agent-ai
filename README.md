@@ -1,4 +1,4 @@
-# Voice Trainer: AI caller simulator
+# AI Telephony Voice Simulator
 
 A browser-based practice-call tool for contact-centre trainees. AI callers speak with UK regional accents and slang, over a clean line or a simulated bad phone line. Trainees can practise against real customer recordings, and Claude scores every call.
 

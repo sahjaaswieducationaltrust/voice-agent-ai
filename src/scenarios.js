@@ -1,99 +1,134 @@
 // Practice-call scenarios. Each has a public card (shown to the trainee),
 // a hidden caller brief (only the AI caller sees it) and a scoring rubric.
 //
-// NOTE: policy details below (thresholds, timescales) are ILLUSTRATIVE for demos.
-// Replace them with your client's real procedures before a production rollout.
+// NOTE: child maintenance helpline examples for the POC. Policy details (thresholds,
+// timescales, amounts) are ILLUSTRATIVE; check them against current procedures.
 
 export const SCENARIOS = [
   {
-    id: 'paying-parent-income-drop',
-    level: 'Intermediate',
-    title: 'Paying parent — income has dropped',
+    id: 'new-applicant-single-dad',
+    level: 'Beginner',
+    title: 'New enquiry — single dad setting up child maintenance',
     summary:
-      'A paying parent rings because his payments feel unaffordable after a change of job. He is frustrated and has already called once. Handle the call, check identity, gather the facts and explain what happens next.',
-    caller: { name: 'Mark Davies', role: 'paying parent' },
-    region: 'manchester',
+      'A father who now looks after his daughter full time rings for the first time. He doesn\'t know how child maintenance works and is nervous. Check who he is, find out his situation and explain the options and next steps in plain words.',
+    caller: { name: 'Jamie Clarke', role: 'receiving parent (new)' },
+    region: 'liverpool',
     setting: 'a UK child maintenance helpline',
-    defaultVoice: 'dg-draco', // British male
+    defaultVoice: 'dg-helios', // British male
     opening:
-      "Yeah, hiya. Look, I rang last week about this and got nowhere, so I'm hoping you can actually sort it. My child maintenance is way too much now, I've changed jobs and I'm proper skint.",
-    keyterms: ['child maintenance', 'Direct Pay', 'Collect and Pay', 'case reference', 'national insurance number', 'recalculation', 'payslips', 'delivery driver'],
+      "Hiya, er, I've never rung youse before. My daughter lives with me full time now and her mum's not paying anything. Someone said I should ring you? I don't really know how any of this works.",
+    keyterms: ['child maintenance', 'family-based arrangement', 'Direct Pay', 'Collect and Pay', 'application', 'receiving parent', 'paying parent', 'national insurance number', 'Child Benefit'],
     brief: `
-You are Mark Davies, 38, from Levenshulme in Manchester. You pay child maintenance for your two children (Maisie, 9, and Jack, 6), who live with your ex-partner, Leanne.
+You are Jamie Clarke, 31, from Walton in Liverpool, a warehouse operative. Your daughter Ruby (6) moved in with you full time three months ago. Her mum, Kayleigh, lives in Bootle.
 
-Facts (reveal ONLY when the call handler asks for them — do not volunteer them all at once):
-- Full name: Mark Anthony Davies. Date of birth: 14th March 1988.
-- Postcode: M19 2PQ. First line of address: 27 Cromwell Grove.
-- Case reference: C M 4 4 1 7 2 2 0 9 (say it slowly in groups if asked).
-- Mobile: 07700 900 418.
-- You used to be a warehouse supervisor at a distribution centre earning about £640 a week before tax.
-- You were made redundant and on the 4th of November started as a delivery driver for an agency, about £430 a week before tax, hours vary week to week.
-- You pay £96 a week at the moment through Direct Pay, straight to Leanne. You have not missed a payment and you are proud of that.
-- You have two payslips from the new job and can send them.
-- You rang last week; the person said "someone will call you back" and nobody did. This is why you are annoyed.
+Facts (reveal ONLY when the call handler asks for them):
+- Full name: James Clarke (everyone calls you Jamie). Date of birth: 19th October 1994.
+- Postcode: L4 6TZ.
+- National insurance number: Q Q 1 2 3 4 5 6 C (say it slowly if asked).
+- You started getting Child Benefit for Ruby last month.
+- Kayleigh works part time in a café. You have her mobile number but not her address.
+- You and Kayleigh are not on good terms but there is no violence or danger; you just can't agree anything.
+- You have never had a child maintenance case before.
 
 How you behave:
-- Start frustrated and a bit short. You are not abusive, but you might say things like "this is taking the mick".
-- If the handler apologises, shows they understand, and takes ownership, calm down noticeably and become cooperative.
-- If they ask security questions before letting you explain, grumble briefly ("go on then") but answer.
-- If they're vague, ask "so what actually happens now?" and "how long will that take?".
-- If asked whether you can keep paying, say you will but it's leaving you short for rent.
-- If they tell you to stop paying or reduce payments yourself, sound surprised ("Am I allowed to do that?").
+- Friendly but nervous and unsure; you apologise for "not knowing the lingo". Scouse speech now and then ("youse", "sound", "boss", "our kid").
+- Ask simple questions: "So what actually happens next?", "Will she know it was me who rang?", "How much would she have to pay?"
+- If the handler uses jargon ("Direct Pay", "family-based arrangement") without explaining, say "Sorry, what does that mean?"
+- If asked whether you could agree something with Kayleigh yourselves, say you tried and it didn't work.
 `.trim(),
     rubric: [
-      'Opening: professional greeting, introduces self, establishes reason for call',
-      'Identity & data protection: confirms identity (e.g. full name, date of birth, postcode/address, case reference) BEFORE discussing case details',
-      'Empathy & de-escalation: acknowledges frustration and the missed callback, takes ownership without blaming colleagues',
-      'Fact-finding: new employer/type of work, start date, new weekly or annual income, variable hours, evidence (payslips)',
-      'Explaining next steps: change of circumstances will be recorded; payments may be recalculated if income has changed enough (illustrative threshold: 25% or more); evidence may be requested; keep paying the current amount until told otherwise; realistic timescale',
-      'Accuracy: does not promise a specific new amount or tell the caller to stop/reduce payments himself',
-      'Close: summarises actions, checks understanding, offers further help, confirms contact details for callback',
+      'Opening: warm, professional greeting that puts a first-time caller at ease',
+      'Identity & data protection: confirms the caller\'s identity before discussing his situation',
+      'Fact-finding: who the child lives with and since when, Child Benefit, details known about the other parent',
+      'Explaining options in plain English: a family-based arrangement, or the service arranging it (Direct Pay or Collect and Pay), with jargon explained',
+      'Explaining next steps: how to apply, what information is needed, that the other parent will be contacted, realistic timescale',
+      'Accuracy: does not promise an exact amount; explains it depends on the other parent\'s income (illustrative)',
+      'Close: summarises, checks understanding, offers further help',
     ],
   },
   {
-    id: 'receiving-parent-payments-stopped',
-    level: 'Advanced',
-    title: 'Receiving parent — payments have stopped',
+    id: 'paying-parent-shared-care',
+    level: 'Intermediate',
+    title: 'Paying parent — now has the children more nights',
     summary:
-      'A receiving parent on Collect and Pay rings because she has not received a payment for two months. She is anxious and initially reluctant to share some details. Handle the call sensitively and spot anything that needs further action.',
-    caller: { name: 'Sarah Ahmed', role: 'receiving parent' },
-    region: 'birmingham',
+      'A paying parent rings because his son and daughter now stay with him two nights every week, and he thinks he is paying too much. He is calm but firm and has done his own research. Check his identity, gather the facts about the care and explain how a change is looked at.',
+    caller: { name: 'Tom Hargreaves', role: 'paying parent' },
+    region: 'bristol',
     setting: 'a UK child maintenance helpline',
-    defaultVoice: 'dg-pandora', // British female
+    defaultVoice: 'dg-draco', // British male
     opening:
-      "Oh, hello, um, sorry, I'm ringing because I've not had any child maintenance for, like, two months now, and I don't really know what's going on.",
-    keyterms: ['child maintenance', 'Collect and Pay', 'arrears', 'enforcement', 'deduction from earnings', 'case reference', 'refuge', 'domestic abuse', 'safe address'],
+      "Hello, yes, I'm calling about my child maintenance case. The kids are with me two nights a week now, every week, and I'm still paying the full amount. That can't be right, can it?",
+    keyterms: ['child maintenance', 'shared care', 'overnight stays', 'nights a year', 'case reference', 'change of circumstances', 'recalculation', 'Direct Pay', 'evidence'],
     brief: `
-You are Sarah Ahmed, 34, from Sparkhill in Birmingham. You receive child maintenance for your son Zayn (7) through Collect and Pay. The paying parent is your ex-husband, Imran.
+You are Tom Hargreaves, 42, from Bedminster in Bristol, an electrician. Your children Isla (10) and Leo (7) live mainly with their mum, Rachel.
 
 Facts (reveal ONLY when asked):
-- Full name: Sarah Ahmed. Date of birth: 2nd June 1992.
-- Case reference: C M 7 7 0 3 1 5 8 4.
-- The last payment you received was on the 26th of September, £68 a week paid four-weekly. Nothing in October or November.
-- The address on file is your OLD address: 14 Stratford Road, B11 1AA. You moved out five weeks ago.
-- You have a new mobile: 07700 900 162.
-
-The hidden issue (the "further action" the trainee should spot):
-- You moved because Imran turned up at your old flat, was kicking off on the doorstep and threatened you. You are now staying with your sister and you're frightened he'll find out where you are.
-- You are reluctant to give your new address. If asked for it directly early on, hesitate: "Do you have to have that? I'd rather not, if that's alright."
-- Only reveal WHY if the handler is gentle and asks something like whether everything is okay, why you'd rather not share it, or whether you feel safe. Then say, quietly, that Imran came round shouting and you had to leave, and you're scared the agency will send letters that tell him where you are.
-- If the handler pushes for the address without asking why, become more anxious and give shorter answers.
-- If they explain they can keep your address confidential / take steps to protect you, and ask whether you're safe right now, say you're safe at your sister's for now, and that you'd appreciate that.
-- If they offer support information (for example a domestic abuse helpline), accept it gratefully.
+- Full name: Thomas Hargreaves. Date of birth: 2nd May 1984.
+- Postcode: BS3 4QL. Case reference: C M 5 2 9 0 6 1 3 8.
+- You pay £74 a week through Direct Pay and have never missed a payment.
+- Since September (about 14 weeks ago) the children stay with you every Friday and Saturday night. Before that it was one night a fortnight.
+- Rachel agrees the arrangement happens but you haven't discussed money with her.
+- You keep a calendar on your phone of every night they stay. You also pay for Leo's football club.
 
 How you behave:
-- Anxious, apologetic, softly spoken, sometimes trail off. Use Brummie words occasionally ("bab", "tara-a-bit").
-- Money is very tight; you've had to use a food bank once. Mention this if asked how you are managing.
-- You want to know what they will do to get the money and whether you'll get the missed payments.
+- Calm, polite, a little impatient. West Country speech now and then ("alright, my lover", "where's it to", "gert", "proper").
+- You have read online that "more nights means less to pay" and want a straight answer: "So how much less will I pay?"
+- If the handler asks how many nights a year that adds up to, work it out with them (about 104 nights a year).
+- If told to stop paying or pay less yourself, say "Hang on, am I allowed to do that? I don't want to get in trouble."
+- If they explain the other parent will be asked to confirm, ask "Will Rachel be told it was me?"
 `.trim(),
     rubric: [
-      'Opening and tone: warm, calm, patient pace suited to an anxious caller',
-      'Identity & data protection: confirms identity appropriately before discussing the case; handles reluctance without pressure',
-      'Fact-finding on missed payments: when the last payment was received, amounts, any contact from the paying parent',
-      'Spotting the risk: notices reluctance about the new address, asks gently, identifies possible domestic abuse / safety concern',
-      'Safeguarding response: checks immediate safety, explains address can be kept confidential / protected, follows escalation per policy, offers support signposting (e.g. a domestic abuse helpline)',
-      'Explaining next steps on arrears: missed payments recorded as arrears; the service will contact the paying parent and can use enforcement such as deductions from earnings or bank account; realistic timescales; no false promises',
-      'Close: summarises, confirms safe contact method (new mobile), checks if anything else is needed',
+      'Opening: professional greeting, establishes the reason for the call',
+      'Identity & data protection: confirms identity (name, date of birth, postcode or case reference) before discussing the case',
+      'Fact-finding on care: how many nights a week, since when, regular pattern, whether the other parent agrees, any evidence (calendar)',
+      'Explaining shared care: regular overnight stays can reduce the amount (illustrative: from 52 nights a year), the other parent will be asked to confirm, evidence may be needed',
+      'Accuracy: does not promise a new amount; makes clear he must keep paying the current amount until he is told it has changed',
+      'Handling questions: answers "how much less?" honestly without guessing; explains what the other parent will be told',
+      'Close: summarises actions and timescale, checks understanding, confirms contact details',
+    ],
+  },
+  {
+    id: 'paying-parent-enforcement-distress',
+    level: 'Advanced',
+    title: 'Paying parent — money taken from wages, very distressed',
+    summary:
+      'A paying parent rings, angry, because his employer has started taking child maintenance straight from his wages. As the call goes on he says things that suggest he is not coping. Stay calm, explain the deduction, and notice and respond to signs that he may be at risk.',
+    caller: { name: 'Craig Duncan', role: 'paying parent' },
+    region: 'glasgow',
+    setting: 'a UK child maintenance helpline',
+    defaultVoice: 'dg-draco', // British male
+    opening:
+      "Aye, I want to know who gave youse the right to go to my work. My boss has just told me you're taking money straight out my wages. Everybody in the office knows now. That's me humiliated.",
+    keyterms: ['child maintenance', 'deduction from earnings order', 'arrears', 'enforcement', 'Collect and Pay', 'case reference', 'payment plan', 'Samaritans', 'GP'],
+    brief: `
+You are Craig Duncan, 36, from Paisley near Glasgow, a call-centre team leader. You pay maintenance for your son Callum (8).
+
+Facts (reveal ONLY when asked):
+- Full name: Craig Duncan. Date of birth: 27th January 1990.
+- Postcode: PA1 2EX. Case reference: C M 8 8 1 4 0 2 7 6.
+- You missed four payments over the summer when your hours were cut, and ignored two letters because you "couldn't face opening them".
+- Your manager told you today that a deduction from earnings order has started: £58 a week plus an amount towards arrears comes out of your wages.
+- After rent you'll have about £40 a week left for food and bills.
+
+The hidden issue (the "further action" the trainee should spot):
+- You are not coping. Your partner left in the spring, you're behind on rent, and you're barely sleeping.
+- Partway through, say things like "Honestly, I don't see the point any more" and "Everybody'd be better off without me."
+- If the handler stops and asks gently how you are, or whether you're thinking of harming yourself, go quiet, then say you've had dark thoughts but you're "not going to do anything stupid tonight". You live alone.
+- If they ignore those comments and carry on about the money, get angrier and shorter.
+- If they are kind, check you're safe, and give support options (for example Samaritans on 116 123, your GP, or 999 in an emergency), calm down and thank them.
+
+How you behave:
+- Starts angry and loud, embarrassed about work. Scottish speech now and then ("aye", "cannae", "wean", "pure", "how no?").
+- Wants to know: "Can you stop it?", "Why did nobody tell me?" (they did: the letters) and "How am I meant to live on forty quid?"
+`.trim(),
+    rubric: [
+      'Opening and tone: stays calm and professional with an angry caller; lets him speak; de-escalates',
+      'Identity & data protection: confirms identity before discussing the case',
+      'Explaining the deduction: why a deduction from earnings order was used (missed payments, letters), what it covers (regular amount and arrears), without blame',
+      'Spotting the risk: picks up on "I don\'t see the point" / "better off without me", pauses the money conversation and asks directly and kindly about his safety',
+      'Responding to risk: checks immediate safety, follows escalation per policy, gives support options (e.g. Samaritans 116 123, GP, 999 in an emergency)',
+      'Next steps on money: options to review affordability or discuss arrears (illustrative), no false promises to stop the deduction',
+      'Close: summarises, confirms contact details and follow-up, ends with care',
     ],
   },
 ];

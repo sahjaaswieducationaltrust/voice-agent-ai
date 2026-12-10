@@ -88,31 +88,18 @@ export async function initVoices() {
       btn.disabled = false;
     }
   });
-  $('#add-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.target));
-    const msg = $('#add-msg');
-    try {
-      const v = await api('/api/voices', json(body));
-      msg.className = 'msg ok';
-      msg.textContent = `Added "${v.label}". Assign it below.`;
-      e.target.reset();
-      await initVoices();
-    } catch (err) {
-      msg.className = 'msg err';
-      msg.textContent = err.message;
-    }
-  });
 }
 
 async function loadCloneStatus() {
   const box = $('#clone-status');
   const submit = $('#clone-form button[type=submit]');
   const checks = $('#clone-engines');
+  const form = $('#clone-form');
+  form.hidden = !state.cloning;
+  $('#clone-note').hidden = !state.cloning;
   if (!state.cloning) {
     checks.innerHTML = '';
-    box.innerHTML = '<div class="cpu-warn">Cloning is off. Start the audio service (<code>AUDIO_SERVICE_URL</code>).</div>';
-    submit.disabled = true;
+    box.innerHTML = '<div class="clone-off">Cloning is switched off on this server. It needs the self-hosted voice service (Chatterbox or CosyVoice), which runs on a GPU machine. The stock voices above work without it.</div>';
     return;
   }
   try {
@@ -133,7 +120,9 @@ async function loadCloneStatus() {
 }
 
 function render() {
-  const { voices, assignments, scenarios, regions } = state;
+  const { assignments, scenarios, regions } = state;
+  const inUse = new Set(Object.values(assignments));
+  const voices = state.voices.filter((v) => v.available !== false || inUse.has(v.id));
   const regionName = Object.fromEntries(regions.map((r) => [r.id, r.title]));
 
   $$('.region-select').forEach((s) => {
@@ -143,7 +132,7 @@ function render() {
   const options = (current) =>
     voices.map((v) => `<option value="${esc(v.id)}" ${v.id === current ? 'selected' : ''}>${esc(v.label)}${v.provider === 'clone' ? ' (clone)' : ''}${v.available === false ? ' (unavailable)' : ''}</option>`).join('');
   const rows = [
-    ...scenarios.map((s) => ({ ...s, used: 'Practice call', current: assignments[s.key] })),
+    ...scenarios.map((s) => ({ ...s, used: `Scenario: ${s.title}`, current: assignments[s.key] })),
     ...regions.map((r) => ({ ...r, used: `Accent: ${r.title}`, current: assignments[r.key] })),
   ];
   $('#assign-table tbody').innerHTML = rows
