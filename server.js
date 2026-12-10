@@ -98,7 +98,7 @@ const wrap = (fn) => (req, res) =>
   });
 const scoringError = (err) =>
   /api key|auth|credential|401|403/i.test(err.message)
-    ? `Scoring needs LLM credentials (${config.llm.provider === 'bedrock' ? 'AWS credentials with Bedrock access' : 'ANTHROPIC_API_KEY, or run ant auth login'}). The transcript is below.`
+    ? `Scoring needs LLM credentials (${{ bedrock: 'AWS credentials with Bedrock access', anthropic: 'ANTHROPIC_API_KEY, or run ant auth login' }[config.llm.provider] ?? 'OPENAI_API_KEY'}). The transcript is below.`
     : `Scoring failed: ${err.message}`;
 const badRequest = (msg) => Object.assign(new Error(msg), { status: 400 });
 

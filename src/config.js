@@ -41,8 +41,9 @@ function deepgramConfig() {
 }
 
 function llmConfig() {
-  const raw = oneOf('LLM_PROVIDER', [...LLM_PROVIDERS, 'open_ai'], 'anthropic');
-  const provider = raw === 'open_ai' ? 'openai_compatible' : raw;
+  // "openai" / "open_ai" = the OpenAI API itself (an OpenAI-compatible server at api.openai.com).
+  const raw = oneOf('LLM_PROVIDER', [...LLM_PROVIDERS, 'open_ai', 'openai'], 'anthropic');
+  const provider = raw === 'open_ai' || raw === 'openai' ? 'openai_compatible' : raw;
   const defaults = {
     anthropic: { model: 'claude-haiku-5-5', assess: 'claude-opus-5-5' },
     // Claude in Amazon Bedrock: model IDs carry the "anthropic." prefix.
@@ -55,7 +56,7 @@ function llmConfig() {
     assessModel: str('ASSESS_MODEL', defaults.assess),
     // openai_compatible: your own server, e.g. vLLM at http://llm:8000/v1
     baseUrl: trimSlash(str('LLM_BASE_URL')),
-    apiKey: str('LLM_API_KEY'),
+    apiKey: str('LLM_API_KEY') || (provider === 'openai_compatible' ? str('OPENAI_API_KEY') : ''),
   };
 }
 

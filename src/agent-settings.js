@@ -31,10 +31,10 @@ function thinkConfig(p) {
   const { provider, model, baseUrl, apiKey } = config.llm;
   if (provider === 'openai_compatible') {
     const think = { provider: { type: 'open_ai', model, temperature: 0.8 }, prompt: callerPrompt(p) };
-    // Your own OpenAI-compatible server (vLLM, Ollama...). Without LLM_BASE_URL,
+    // Your OpenAI key (or your own server: vLLM, Ollama...). With neither,
     // Deepgram uses its managed OpenAI access.
-    if (baseUrl) {
-      think.endpoint = { url: `${baseUrl}/chat/completions`, headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {} };
+    if (baseUrl || apiKey) {
+      think.endpoint = { url: `${baseUrl || 'https://api.openai.com/v1'}/chat/completions`, headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {} };
     }
     return think;
   }

@@ -62,13 +62,22 @@ async function* claudeStream(system, messages, signal, maxTokens) {
   }
 }
 
+// api.openai.com: newer models (gpt-5, o-series) need max_completion_tokens and
+// accept only the default temperature. Other servers (vLLM, Ollama) get the classic fields.
+const isOpenAi = () => !config.llm.baseUrl || /api\.openai\.com/.test(config.llm.baseUrl);
+const reasoningModel = (m) => /^(o\d|gpt-5)/i.test(m);
+function openAiParams(model, maxTokens, temperature) {
+  const out = isOpenAi() ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens };
+  if (temperature != null && !reasoningModel(model)) out.temperature = temperature;
+  return out;
+}
+
 async function* openAiStream(system, messages, signal, maxTokens) {
   const base = config.llm.baseUrl || 'https://api.openai.com/v1';
   const res = await openAiFetch(`${base}/chat/completions`, {
     model: config.llm.model,
     stream: true,
-    max_tokens: maxTokens,
-    temperature: 0.8,
+    ...openAiParams(config.llm.model, maxTokens, 0.8),
     messages: [{ role: 'system', content: system }, ...messages],
   }, signal);
 
@@ -106,7 +115,7 @@ export async function completeJson({ prompt, schema, maxTokens = 16000 }) {
     const base = config.llm.baseUrl || 'https://api.openai.com/v1';
     const res = await openAiFetch(`${base}/chat/completions`, {
       model,
-      max_tokens: maxTokens,
+      ...openAiParams(model, maxTokens),
       messages: [{ role: 'user', content: prompt }],
       response_format: { type: 'json_schema', json_schema: { name: 'assessment', strict: true, schema } },
     });
@@ -141,7 +150,7 @@ export async function checkLlm() {
         headers: config.llm.apiKey ? { Authorization: `Bearer ${config.llm.apiKey}` } : {},
         signal: AbortSignal.timeout(5000),
       });
-      return { ok: res.ok, provider, detail: res.ok ? `Connected (${model})` : `HTTP ${res.status}` };
+      return { ok: res.ok, provider, detail: res.ok ? `Connected (${model})` : res.status === 401 ? 'Key rejected: check OPENAI_API_KEY' : `HTTP ${res.status}` };
     }
     if (provider === 'bedrock') {
       // The Models endpoint isn't offered on Bedrock: send a 1-token request instead.
@@ -152,7 +161,7 @@ export async function checkLlm() {
     return { ok: true, provider, detail: `Connected (${model})` };
   } catch (err) {
     const auth = err.status === 401 || err.status === 403 || /credential|auth/i.test(err.message);
-    const hint = provider === 'bedrock' ? 'AWS credentials with Bedrock access' : provider === 'anthropic' ? 'ANTHROPIC_API_KEY (or ant auth login)' : 'LLM_BASE_URL / LLM_API_KEY';
+    const hint = provider === 'bedrock' ? 'AWS credentials with Bedrock access' : provider === 'anthropic' ? 'ANTHROPIC_API_KEY (or ant auth login)' : 'OPENAI_API_KEY (or LLM_API_KEY)';
     return { ok: false, provider, detail: auth ? `Credentials rejected or missing: set ${hint}` : `Not reachable: ${err.message.slice(0, 120)}` };
   }
 }
