@@ -1,0 +1,57 @@
+# Self-hosted Deepgram (STT, Aura TTS and, if licensed, the Voice Agent),
+# following Deepgram's docker-compose template (license-proxy variant).
+#
+# Before starting:
+#   1. Deepgram Enterprise self-hosted licence: DEEPGRAM_API_KEY in .env is the
+#      self-hosted key from your Deepgram account team, and quay.io credentials
+#      (docker login quay.io).
+#   2. Config files from https://github.com/deepgram/self-hosted-resources
+#      (common/license_proxy_deploy/*.toml) saved as deepgram/config/api.toml,
+#      engine.toml and license-proxy.toml (models are mounted at /models).
+#   3. Model files from Deepgram in deepgram/models/.
+#   4. Linux x86-64 host with NVIDIA GPU(s), driver and NVIDIA Container Toolkit.
+#      Outbound HTTPS to license.deepgram.com is needed for licensing.
+services:
+  license-proxy:
+    image: quay.io/deepgram/self-hosted-license-proxy:${DEEPGRAM_RELEASE:-release-261201}
+    environment:
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:?set the self-hosted DEEPGRAM_API_KEY in .env}
+    volumes:
+      - ./deepgram/config/license-proxy.toml:/license-proxy.toml:ro
+    command: -v serve /license-proxy.toml
+    restart: unless-stopped
+
+  api:
+    image: quay.io/deepgram/self-hosted-api:${DEEPGRAM_RELEASE:-release-261201}
+    environment:
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY}
+      DEEPGRAM_DEPLOYMENT_ORCHESTRATOR: docker-compose
+    volumes:
+      - ./deepgram/config/api.toml:/api.toml:ro
+    command: -v serve /api.toml
+    depends_on:
+      - license-proxy
+    restart: unless-stopped
+
+  engine:
+    image: quay.io/deepgram/self-hosted-engine:${DEEPGRAM_RELEASE:-release-261201}
+    runtime: nvidia
+    environment:
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY}
+      DEEPGRAM_DEPLOYMENT_ORCHESTRATOR: docker-compose
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    volumes:
+      - ./deepgram/models:/models:ro
+      - ./deepgram/config/engine.toml:/engine.toml:ro
+    command: -v serve /engine.toml
+    depends_on:
+      - license-proxy
+    restart: unless-stopped
+
+  app:
+    environment:
+      # Service names match Deepgram's template, so its toml files work as-is.
+      DEEPGRAM_URL: http://api:8080
+    depends_on:
+      - api

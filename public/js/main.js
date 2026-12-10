@@ -1,4 +1,4 @@
-import { $, $$, esc, api, loadLexicon, initials, toast } from './util.js';
+import { $, $$, esc, api, loadLexicon, initials, toast, options, loadOptions, sttChoice, setSttChoice } from './util.js';
 import { startAiCall, isCallActive, hangUpSilently } from './call.js';
 import { initLab } from './lab.js';
 import { initReplay, stopPractice } from './replay.js';
@@ -59,18 +59,42 @@ async function loadCalls() {
   $$('#accent-strip [data-region]').forEach((b) => (b.onclick = () => go(`lab/${b.dataset.region}`)));
 }
 
+function renderSttSelect() {
+  const sel = $('#stt-select');
+  const current = sttChoice();
+  sel.innerHTML = options.stt
+    .map((o) => `<option value="${esc(o.id)}" ${o.id === current ? 'selected' : ''} ${o.available ? '' : 'disabled'}>${esc(o.label)}${o.available ? '' : ' (unavailable)'}</option>`)
+    .join('');
+  const hint = () => {
+    const o = options.stt.find((x) => x.id === sel.value);
+    $('#stt-hint').textContent = o?.id === 'whisper' ? 'Self-hosted. Slow on CPU.' : '';
+  };
+  sel.onchange = () => {
+    setSttChoice(sel.value);
+    hint();
+    toast(`Next calls use ${sel.selectedOptions[0].textContent}.`);
+  };
+  hint();
+}
+
 async function loadHealth() {
   const box = $('#health-list');
   try {
     const h = await api('/api/health');
     const row = (label, s, optional) =>
       `<div class="h-row" title="${esc(s.detail)}"><i class="pip ${s.ok ? 'ok' : optional ? 'off' : 'err'}"></i>${label}<span>${s.ok ? 'OK' : optional ? 'off' : 'check'}</span></div>`;
+    const on = (s) => (s.device ? ` (${s.device.toUpperCase()})` : '');
     box.innerHTML = [
-      row('Deepgram', h.deepgram),
-      row('Claude scoring', h.claude),
-      row('ElevenLabs', h.elevenlabs, true),
-      row('Cartesia', h.cartesia, true),
+      row(h.deepgram.mode === 'self-hosted' ? 'Deepgram (self-hosted)' : 'Deepgram (cloud)', h.deepgram),
+      row(`Audio service${on(h.audio)}`, h.audio, !h.audio.configured),
+      row(`CosyVoice${on(h.cosyvoice)}`, h.cosyvoice, !h.cosyvoice.configured),
+      row(`AI model (${esc(h.llm.provider ?? 'llm')})`, h.llm),
     ].join('');
+    const dn = $('#replay-denoise');
+    if (dn && !h.audio.ok) {
+      dn.disabled = true;
+      dn.closest('label').title = 'Needs the audio service (AUDIO_SERVICE_URL)';
+    }
     if (!h.deepgram.ok) toast(`Deepgram: ${h.deepgram.detail}`, true);
   } catch {
     box.innerHTML = '<div class="h-row"><i class="pip err"></i>Server unreachable</div>';
@@ -79,7 +103,7 @@ async function loadHealth() {
 
 async function boot() {
   regions = await api('/api/regions');
-  await Promise.all([loadLexicon(), loadCalls()]);
+  await Promise.all([loadLexicon(), loadCalls(), loadOptions().then(renderSttSelect)]);
   window.addEventListener('hashchange', route);
   route();
   loadHealth();

@@ -19,6 +19,11 @@
       <a href="#/replay" data-nav="replay"><span class="ico">▤</span>Recorded calls</a>
       <a href="#/voices" data-nav="voices"><span class="ico">♪</span>Voices</a>
     </nav>
+    <div class="side-setting">
+      <label class="side-label" for="stt-select">Speech-to-text</label>
+      <select id="stt-select"><option>Loading…</option></select>
+      <div class="side-hint" id="stt-hint"></div>
+    </div>
     <div class="health" id="health">
       <div class="health-title">System</div>
       <div class="health-list" id="health-list"><div class="h-row"><i class="pip wait"></i>Checking…</div></div>
@@ -32,9 +37,8 @@
         <div>
           <div class="kicker">Practice calls</div>
           <h1>Who's on the line today?</h1>
-          <p class="sub">Pick a caller. They speak first. Talk naturally and interrupt whenever you need to. Words appear on screen as they're spoken.</p>
+          <p class="sub">Pick a caller and press <b>Start call</b>. Use a headset.</p>
         </div>
-        <div class="tip"><b>Tip</b> Wear a headset so the caller's voice isn't picked up by your microphone.</div>
       </header>
       <div id="scenario-list" class="scenario-list"></div>
       <div class="section-title">Quick accent calls <a href="#/lab">Open the accent lab →</a></div>
@@ -47,7 +51,7 @@
         <div>
           <div class="kicker">Accent lab</div>
           <h1>Check each accent before a demo</h1>
-          <p class="sub">Click a place on the map to hear its sample lines, run a speech round-trip check, test your own slang, or start a short call with a local caller.</p>
+          <p class="sub">Click a place on the map, then listen, test or call.</p>
         </div>
       </header>
       <div class="lab">
@@ -67,7 +71,7 @@
         <div>
           <div class="kicker">Recorded calls</div>
           <h1>Practise against a real customer recording</h1>
-          <p class="sub">Upload a recording of a customer. We transcribe it, play each customer line, and you speak your reply. You can also let the AI take over as that customer and keep the call going live.</p>
+          <p class="sub">Upload a customer recording, then reply to each line, or continue live with the AI as that customer.</p>
         </div>
       </header>
       <div class="steps" id="replay-steps">
@@ -87,6 +91,7 @@
           </label>
           <button class="btn primary" id="btn-transcribe" disabled>Transcribe recording</button>
         </div>
+        <label class="check"><input type="checkbox" id="replay-denoise" /><span>Remove background noise first</span></label>
         <div id="replay-upload-msg" class="msg"></div>
       </div>
       <div id="replay-review" class="panel" hidden>
@@ -113,33 +118,32 @@
         <div>
           <div class="kicker">Voices</div>
           <h1>Voice library</h1>
-          <p class="sub">Choose a voice for each caller and accent. Clone a voice from a consented recording, or paste a voice ID from ElevenLabs or Cartesia.</p>
+          <p class="sub">Clone a voice, then choose which voice each caller uses.</p>
         </div>
       </header>
       <div class="grid-2">
         <div class="panel">
           <h3>Clone from a recording</h3>
-          <p class="muted small" id="clone-note">1–5 clean clips, about 1–3 minutes in total, one speaker, no music. Uses ElevenLabs.</p>
+          <p class="muted small" id="clone-note">One speaker, no music. 10–20 seconds of clear speech in total. CosyVoice uses the first clip only (3–30 s).</p>
+          <div id="clone-status" class="muted small"></div>
           <form id="clone-form" class="form">
             <label class="field">Voice name <input type="text" name="label" placeholder="e.g. Danny, Scouse male" required /></label>
             <label class="field">Accent / region <select name="region" class="region-select"></select></label>
             <label class="field">Audio samples <input type="file" name="samples" accept="audio/*" multiple required /></label>
             <label class="field">Whose voice is this? <input type="text" name="consentSpeaker" placeholder="Speaker's full name" required /></label>
-            <label class="check"><input type="checkbox" name="consentConfirmed" value="true" required /><span>The speaker has given permission for their voice to be cloned and used in this training tool.</span></label>
+            <div class="field">Clone with <div class="engine-checks" id="clone-engines"></div></div>
+            <label class="check"><input type="checkbox" name="denoise" value="true" checked /><span>Remove background noise first</span></label>
+            <label class="check"><input type="checkbox" name="consentConfirmed" value="true" required /><span>The speaker has agreed to their voice being cloned for this training tool.</span></label>
             <div class="row gap"><button class="btn primary" type="submit">Clone voice</button><span class="msg" id="clone-msg"></span></div>
           </form>
         </div>
         <div class="panel">
-          <h3>Add an existing voice ID</h3>
+          <h3>Add a Deepgram voice</h3>
+          <p class="muted small">Aura model name, e.g. <code>aura-2-draco-en</code>.</p>
           <form id="add-form" class="form">
-            <label class="field">Provider
-              <select name="provider"><option value="eleven_labs">ElevenLabs</option><option value="cartesia">Cartesia</option><option value="deepgram">Deepgram model (e.g. aura-2-draco-en)</option></select>
-            </label>
-            <label class="field">Voice ID <input type="text" name="voiceId" required /></label>
+            <label class="field">Deepgram model <input type="text" name="voiceId" placeholder="aura-2-…-en" required /></label>
             <label class="field">Label <input type="text" name="label" required /></label>
             <label class="field">Accent / region <select name="region" class="region-select"></select></label>
-            <label class="field">Whose voice is this? <input type="text" name="consentSpeaker" placeholder="Speaker's name, or 'stock voice'" /></label>
-            <label class="check"><input type="checkbox" name="consentConfirmed" value="true" /><span>If this is a cloned voice, the speaker gave permission.</span></label>
             <div class="row gap"><button class="btn primary" type="submit">Add voice</button><span class="msg" id="add-msg"></span></div>
           </form>
         </div>
@@ -150,7 +154,7 @@
       </div>
       <div class="panel">
         <h3>Library</h3>
-        <table class="table" id="voice-table"><thead><tr><th>Voice</th><th>Accent</th><th>Provider</th><th>Voice ID</th><th>Consent</th><th></th></tr></thead><tbody></tbody></table>
+        <table class="table" id="voice-table"><thead><tr><th>Voice</th><th>Accent</th><th>Engine</th><th>Consent</th><th></th></tr></thead><tbody></tbody></table>
       </div>
     </section>
 
@@ -175,6 +179,20 @@
             <div class="row gap wrap" id="call-controls">
               <button class="btn ghost" id="btn-mute">Mute mic</button>
             </div>
+          </div>
+          <div class="panel tight line-panel">
+            <div class="kicker">Line conditions</div>
+            <label class="field small">Caller's line
+              <select id="lc-line"></select>
+            </label>
+            <label class="field small">Background at caller's end
+              <select id="lc-noise"></select>
+            </label>
+            <label class="field small">Background level
+              <input type="range" id="lc-level" min="0" max="1" step="0.05" value="0.35" />
+            </label>
+            <label class="check small"><input type="checkbox" id="lc-denoise" /><span>Remove noise from my mic (RNNoise)</span></label>
+            <label class="check small"><input type="checkbox" id="lc-narrow" /><span>Phone-quality mic (8 kHz), to test speech-to-text on call audio</span></label>
           </div>
           <div class="panel tight">
             <div class="kicker">Your task</div>

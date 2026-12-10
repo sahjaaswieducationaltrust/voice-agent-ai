@@ -1,71 +1,166 @@
 import 'dotenv/config';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
 import { WebSocketServer, WebSocket } from 'ws';
 
+import { config, configSummary, deepgramHeaders } from './src/config.js';
 import { SCENARIOS } from './src/scenarios.js';
 import { REGIONS, getRegion } from './src/regions.js';
 import { lexicon, sttKeyterms } from './src/uk-slang.js';
-import { buildAgentSettings, sttKeytermsFor } from './src/agent-settings.js';
+import { buildAgentSettings, callerPrompt, sttKeytermsFor } from './src/agent-settings.js';
 import { resolvePersona, publicPersona, createReplayPersona, GENERIC_RUBRIC } from './src/personas.js';
-import { assessCall, checkClaude } from './src/assess.js';
-import { openLiveStt, transcribeAudio, checkDeepgram } from './src/deepgram.js';
-import { synthesize } from './src/tts.js';
+import { assessCall } from './src/assess.js';
+import { transcribeAudio, checkDeepgram } from './src/deepgram.js';
+import { checkLlm } from './src/llm.js';
+import { startPipelineCall } from './src/pipeline.js';
+import { gateway } from './src/gateway/index.js';
+import { forStorage } from './src/gateway/guardrails.js';
+import { audit } from './src/gateway/audit.js';
+import { metricsText, gauge, count } from './src/gateway/telemetry.js';
+import {
+  audioHealth, cosyvoiceHealth, audioServiceEnabled, enabledCloneEngines, CLONE_ENGINES,
+  cloneVoice, deleteClone, denoiseAudio, whisperTranscribe, engineLabel,
+} from './src/audio-service.js';
+import { LINE_PRESETS, applyLine, pcm16ToFloat, floatToPcm16, encodeWav } from './src/dsp.js';
 import * as voices from './src/voices.js';
 
-const PORT = Number(process.env.PORT || 3000);
-const DEEPGRAM_AGENT_URL = 'wss://agent.deepgram.com/v1/agent/converse';
-const MAX_CALL_MS = 20 * 60 * 1000;
+const MAX_CALL_MS = config.limits.maxCallMinutes * 60 * 1000;
+const IDLE_MS = config.limits.idleSeconds * 1000;
+const CALLS_DIR = path.resolve(config.dataDir, 'calls');
+const SAMPLES_DIR = path.resolve(config.dataDir, 'voice-samples');
 
-if (!process.env.DEEPGRAM_API_KEY) console.warn('[warn] DEEPGRAM_API_KEY is not set: calls will fail until you add it to .env');
+// ---------------------------------------------------------------------------
+// Logging (LOG_FORMAT=json for log shippers)
+// ---------------------------------------------------------------------------
+function logger(scope) {
+  return (...args) => {
+    const msg = args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
+    if (config.logFormat === 'json') console.log(JSON.stringify({ t: new Date().toISOString(), scope, msg }));
+    else console.log(`[${scope}]`, msg);
+  };
+}
+const log = logger('server');
 
 // ---------------------------------------------------------------------------
 // Optional basic auth for public demos
 // ---------------------------------------------------------------------------
 function authorised(header) {
-  const { DEMO_USER, DEMO_PASSWORD } = process.env;
-  if (!DEMO_PASSWORD) return true;
+  const { user, password } = config.auth;
+  if (!password) return true;
   if (!header?.startsWith('Basic ')) return false;
-  const expected = Buffer.from(`${DEMO_USER || 'demo'}:${DEMO_PASSWORD}`);
+  const expected = Buffer.from(`${user}:${password}`);
   const given = Buffer.from(header.slice(6), 'base64');
   return given.length === expected.length && crypto.timingSafeEqual(given, expected);
 }
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
+    'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
+  });
+  next();
+});
+
+// Probes for orchestrators (no auth): liveness and readiness.
+let shuttingDown = false;
+app.get('/healthz', (_req, res) => res.json({ ok: true }));
+app.get('/readyz', async (_req, res) => {
+  if (shuttingDown) return res.status(503).json({ ok: false, detail: 'shutting down' });
+  const dg = await checkDeepgram();
+  res.status(dg.ok ? 200 : 503).json({ ok: dg.ok, deepgram: dg.detail, activeCalls: activeCalls.size });
+});
+
 app.use((req, res, next) => {
   if (authorised(req.headers.authorization)) return next();
   res.set('WWW-Authenticate', 'Basic realm="Voice Trainer"').status(401).send('Authentication required');
 });
 app.use(express.json({ limit: '2mb' }));
+// Prometheus metrics: per-stage timings, provider calls, guardrail decisions.
+app.get('/metrics', (_req, res) => res.type('text/plain; version=0.0.4').send(metricsText()));
 app.use(express.static('public'));
+// Browser-side noise suppression (RNNoise as WebAssembly, MIT).
+app.use('/vendor/noise-suppressor', express.static('node_modules/@sapphi-red/web-noise-suppressor/dist'));
 
 const calls = new Map(); // callId -> { persona, turns, startedAt, assessment }
+const activeCalls = new Map(); // callId -> hangUp()
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((err) => {
-    console.error(`[${req.path}]`, err);
+    log(`${req.method} ${req.path} failed:`, err.message);
     res.status(err.status || 500).json({ error: err.message });
   });
 const scoringError = (err) =>
-  /api key|auth|credential|401/i.test(err.message)
-    ? 'Scoring needs Claude credentials: set ANTHROPIC_API_KEY in .env (or run ant auth login) and restart. The transcript is below.'
+  /api key|auth|credential|401|403/i.test(err.message)
+    ? `Scoring needs LLM credentials (${config.llm.provider === 'bedrock' ? 'AWS credentials with Bedrock access' : 'ANTHROPIC_API_KEY, or run ant auth login'}). The transcript is below.`
     : `Scoring failed: ${err.message}`;
 const badRequest = (msg) => Object.assign(new Error(msg), { status: 400 });
+
+function saveCall(callId) {
+  const c = calls.get(callId);
+  if (!c) return;
+  const record = {
+    callId,
+    persona: { id: c.persona.id, kind: c.persona.kind, title: c.persona.title, caller: c.persona.caller?.name },
+    engine: c.engine,
+    voice: c.voice,
+    startedAt: new Date(c.startedAt).toISOString(),
+    endedAt: c.endedAt ? new Date(c.endedAt).toISOString() : null,
+    stt: c.stt,
+    turns: c.turns.map((t) => ({ ...t, content: forStorage(t.content) })),
+    assessment: c.assessment ?? null,
+  };
+  fs.promises
+    .mkdir(CALLS_DIR, { recursive: true })
+    .then(() => fs.promises.writeFile(path.join(CALLS_DIR, `${callId}.json`), JSON.stringify(record, null, 2)))
+    .catch((err) => log('could not save call', err.message));
+}
+
+// The Deepgram Voice Agent can only use Deepgram STT and voices, and calls the
+// LLM itself. Anything else (cloned or Polly voice, Transcribe/Whisper, Bedrock)
+// needs the pipeline engine, which routes every call through the gateway.
+function needsPipeline(voice, stt) {
+  return voice.provider !== 'deepgram' || stt !== 'deepgram' || config.llm.provider === 'bedrock';
+}
+function chooseEngine(voice, stt) {
+  if (config.callEngine === 'pipeline' || needsPipeline(voice, stt)) return 'pipeline';
+  return 'agent';
+}
+
+const activeGauge = () => activeCalls.size;
+gauge('voice_calls_active', activeGauge);
 
 // ---------------------------------------------------------------------------
 // Catalogue
 // ---------------------------------------------------------------------------
 app.get('/api/health', wrap(async (_req, res) => {
-  const [deepgram, claude] = await Promise.all([checkDeepgram(), checkClaude()]);
+  const [deepgram, llm, audio, cosyvoice] = await Promise.all([checkDeepgram(), checkLlm(), audioHealth(), cosyvoiceHealth()]);
   res.json({
     deepgram,
-    claude,
-    elevenlabs: { ok: Boolean(process.env.ELEVENLABS_API_KEY), detail: process.env.ELEVENLABS_API_KEY ? 'Key set' : 'Not set (optional)' },
-    cartesia: { ok: Boolean(process.env.CARTESIA_API_KEY), detail: process.env.CARTESIA_API_KEY ? 'Key set' : 'Not set (optional)' },
-    llm: `${process.env.LLM_PROVIDER || 'anthropic'} / ${process.env.LLM_MODEL || 'claude-haiku-5-5'}`,
+    llm,
+    audio,
+    cosyvoice,
+    engine: config.callEngine,
+    activeCalls: activeCalls.size,
+    maxCalls: config.limits.maxConcurrentCalls,
   });
 }));
+
+// What a call can be set up with: speech recognition engines and clone engines.
+app.get('/api/options', (_req, res) => {
+  res.json({
+    stt: gateway.stt.options(),
+    cloneEngines: CLONE_ENGINES.map((id) => ({ id, label: engineLabel(id), available: enabledCloneEngines().includes(id) })),
+    llm: `${config.llm.provider} / ${config.llm.model}`,
+    maxCallMinutes: config.limits.maxCallMinutes,
+  });
+});
 
 app.get('/api/scenarios', (_req, res) => {
   res.json(SCENARIOS.map((s) => publicPersona({ ...s, kind: 'scenario' })));
@@ -87,20 +182,23 @@ app.get('/api/lexicon', (_req, res) => res.json(lexicon()));
 // Voices
 // ---------------------------------------------------------------------------
 app.get('/api/voices', (_req, res) => {
+  const lib = voices.listVoices();
   res.json({
-    ...voices.listVoices(),
+    voices: lib.voices.map((v) => ({ ...v, available: gateway.tts.available(v) })),
+    assignments: lib.assignments,
     scenarios: SCENARIOS.map((s) => ({ key: s.id, title: s.title, caller: s.caller.name, defaultVoice: s.defaultVoice })),
     regions: REGIONS.map((r) => ({ key: `region:${r.id}`, id: r.id, title: `${r.name} (${r.place})`, caller: r.persona.name, defaultVoice: r.defaultVoice })),
-    providers: { eleven_labs: Boolean(process.env.ELEVENLABS_API_KEY), cartesia: Boolean(process.env.CARTESIA_API_KEY) },
+    cloning: enabledCloneEngines().length > 0,
+    cloneEngines: enabledCloneEngines().map((id) => ({ id, label: engineLabel(id) })),
+    engine: config.callEngine,
   });
 });
 
+// Add another Deepgram Aura voice by model name.
 app.post('/api/voices', wrap(async (req, res) => {
-  const { label, provider, voiceId, region, consentSpeaker, consentConfirmed } = req.body ?? {};
-  if (provider !== 'deepgram' && !consentConfirmed) throw badRequest("Confirm you have the speaker's permission to use this voice.");
-  const consent = provider === 'deepgram' ? null : { speaker: consentSpeaker || label, confirmedAt: new Date().toISOString() };
+  const { label, voiceId, region } = req.body ?? {};
   try {
-    res.json(voices.addVoice({ label, provider, voiceId, region, consent, source: 'manual' }));
+    res.json(voices.addVoice({ label, provider: 'deepgram', voiceId, region, source: 'manual' }));
   } catch (err) {
     throw badRequest(err.message);
   }
@@ -114,32 +212,100 @@ const upload = (maxMb, maxFiles) =>
       cb(null, /^(audio|video)\//.test(file.mimetype) || /\.(mp3|wav|m4a|ogg|webm|flac|aac|mp4)$/i.test(file.originalname)),
   });
 
-app.post('/api/voices/clone', upload(10, 5).array('samples', 5), wrap(async (req, res) => {
-  const { label, region, consentSpeaker, consentConfirmed } = req.body ?? {};
+// What a clone reference says. CosyVoice needs this transcript; it comes from
+// Deepgram, or from Whisper when Deepgram isn't available.
+async function referenceTranscript(file) {
+  try {
+    if (!(config.deepgram.mode === 'cloud' && !config.deepgram.apiKey)) {
+      return (await transcribeAudio(file.buffer, file.mimetype, { diarize: false })).transcript;
+    }
+    return (await whisperTranscribe(file.buffer, file.mimetype)).text;
+  } catch (err) {
+    throw badRequest(`Could not transcribe the sample for CosyVoice: ${err.message}`);
+  }
+}
+
+// The engine-neutral master copy: original samples + consent, so a voice can be
+// re-cloned on another engine later without asking the speaker again.
+function keepSamples(groupId, files, record) {
+  const dir = path.join(SAMPLES_DIR, groupId);
+  fs.mkdirSync(dir, { recursive: true });
+  files.forEach((f, i) => fs.writeFileSync(path.join(dir, `sample-${i + 1}${path.extname(f.originalname) || '.wav'}`), f.buffer));
+  fs.writeFileSync(path.join(dir, 'consent.json'), JSON.stringify(record, null, 2));
+}
+
+// Clone a voice on one or more self-hosted engines. The browser converts samples to WAV first.
+app.post('/api/voices/clone', upload(20, 5).array('samples', 5), wrap(async (req, res) => {
+  const { label, region, consentSpeaker, consentConfirmed, denoise } = req.body ?? {};
   if (consentConfirmed !== 'true') throw badRequest('You must confirm the speaker has given permission for their voice to be cloned.');
   if (!label?.trim()) throw badRequest('Give the voice a name.');
   if (!req.files?.length) throw badRequest('Upload at least one audio sample.');
-  const voiceId = await voices.cloneWithElevenLabs({
-    name: label.trim(),
-    description: `Voice Trainer clone. Consent confirmed for: ${consentSpeaker || label}`,
-    files: req.files,
-  });
-  const voice = voices.addVoice({
-    label: label.trim(),
-    provider: 'eleven_labs',
-    voiceId,
-    region,
-    source: 'cloned',
-    consent: { speaker: consentSpeaker || label.trim(), confirmedAt: new Date().toISOString() },
-  });
-  if (region && getRegion(region)) voices.assignVoice(`region:${region}`, voice.id);
-  res.json(voice);
+  const requested = String(req.body?.engines || 'chatterbox').split(',').map((e) => e.trim()).filter(Boolean);
+  const engines = requested.filter((e) => enabledCloneEngines().includes(e));
+  if (!engines.length) throw badRequest(`No clone engine available for: ${requested.join(', ')}. Check the audio services.`);
+  const speaker = consentSpeaker?.trim() || label.trim();
+  const consent = { speaker, confirmedAt: new Date().toISOString() };
+  const groupId = crypto.randomUUID().slice(0, 8);
+  keepSamples(groupId, req.files, { label: label.trim(), consent, region: region || null });
+
+  const created = [];
+  const failed = [];
+  for (const engine of engines) {
+    try {
+      let files = req.files;
+      let promptText;
+      let cleaned = false;
+      if (engine === 'cosyvoice') {
+        // CosyVoice clones from the first sample and needs its transcript. It has no noise
+        // removal of its own, so the audio service (DeepFilterNet) cleans the clip first.
+        files = req.files.slice(0, 1);
+        if (denoise !== 'false' && audioServiceEnabled()) {
+          try {
+            const wav = await denoiseAudio(files[0].buffer, files[0].mimetype, files[0].originalname, 24000);
+            files = [{ buffer: wav, mimetype: 'audio/wav', originalname: 'reference.wav' }];
+            cleaned = true;
+          } catch (err) {
+            log('noise removal before CosyVoice failed, using the original clip:', err.message);
+          }
+        }
+        promptText = await referenceTranscript(files[0]);
+      }
+      const meta = await cloneVoice({
+        engine, name: label.trim(), consentSpeaker: speaker, files, promptText,
+        denoise: engine === 'cosyvoice' ? false : denoise !== 'false',
+      });
+      if (cleaned) meta.denoised = true;
+      const voice = voices.addVoice({
+        label: engines.length > 1 ? `${label.trim()} (${engineLabel(engine)})` : label.trim(),
+        provider: 'clone',
+        engine,
+        voiceId: meta.id,
+        region,
+        source: 'cloned',
+        consent,
+        meta: { engine: meta.engine, referenceSeconds: meta.reference_seconds, denoised: meta.denoised, samples: groupId },
+      });
+      audit('voice_cloned', { voiceId: voice.id, engine, speaker, samples: groupId });
+      log('cloned voice', voice.id, `(${meta.engine}, ${meta.reference_seconds}s)`);
+      created.push(voice);
+    } catch (err) {
+      log(`clone on ${engine} failed:`, err.message);
+      failed.push({ engine, error: err.message });
+    }
+  }
+  if (!created.length) throw Object.assign(new Error(failed.map((f) => f.error).join(' / ')), { status: 502 });
+  if (region && getRegion(region)) voices.assignVoice(`region:${region}`, created[0].id);
+  res.json({ voices: created, failed });
 }));
 
-app.delete('/api/voices/:id', (req, res) => {
-  voices.removeVoice(req.params.id);
+app.delete('/api/voices/:id', wrap(async (req, res) => {
+  const voice = voices.removeVoice(req.params.id);
+  if (voice?.provider === 'clone') {
+    await deleteClone(voice.engine ?? 'chatterbox', voice.voiceId).catch((err) => log('clone delete', err.message));
+  }
+  if (voice) audit('voice_deleted', { voiceId: voice.id, provider: voice.provider });
   res.json({ ok: true });
-});
+}));
 
 // key: a scenario id or `region:<id>`
 app.put('/api/assign', wrap(async (req, res) => {
@@ -153,21 +319,35 @@ app.put('/api/assign', wrap(async (req, res) => {
 // ---------------------------------------------------------------------------
 // Speech utilities (Accent Lab, uploaded recordings)
 // ---------------------------------------------------------------------------
+// line: clear (default) | phone | mobile — simulates the phone line so the
+// voice check also tests speech recognition under call conditions.
 app.post('/api/tts', wrap(async (req, res) => {
-  const { text, voiceId, region } = req.body ?? {};
+  const { text, voiceId, region, line = 'clear' } = req.body ?? {};
   if (!text?.trim() || text.length > 600) throw badRequest('Text is required (max 600 characters).');
+  if (!LINE_PRESETS[line]) throw badRequest('Unknown line preset');
   const r = getRegion(region);
   const voice = voiceId
     ? voices.findVoice(voiceId)
     : voices.voiceForPersona({ assignKeys: r ? [`region:${r.id}`] : [], defaultVoice: r?.defaultVoice ?? 'dg-draco' });
   if (!voice) throw badRequest('Unknown voice');
   const fallback = voices.findVoice(r?.defaultVoice ?? 'dg-draco');
-  const out = await synthesize(voice, text.trim(), fallback);
+
+  let out;
+  if (line === 'clear') {
+    out = await gateway.tts.clip(voice, text.trim(), { fallbackVoice: fallback });
+  } else {
+    const started = Date.now();
+    const rate = 16000;
+    const pcm = await gateway.tts.pcm(voice, text.trim(), { sampleRate: rate, fallbackVoice: fallback });
+    const degraded = floatToPcm16(applyLine(pcm16ToFloat(pcm), rate, line));
+    out = { audio: encodeWav(degraded, rate), contentType: 'audio/wav', ms: Date.now() - started, provider: voice.provider, voiceLabel: voice.label };
+  }
   res.set({
     'Content-Type': out.contentType,
     'X-TTS-Ms': String(out.ms),
     'X-Voice-Label': encodeURIComponent(out.voiceLabel),
     'X-Voice-Provider': out.provider,
+    'X-Line': line,
   });
   res.send(out.audio);
 }));
@@ -175,27 +355,44 @@ app.post('/api/tts', wrap(async (req, res) => {
 app.post('/api/transcribe', upload(60, 1).single('audio'), wrap(async (req, res) => {
   if (!req.file) throw badRequest('Upload an audio file.');
   const region = req.body?.region;
-  const result = await transcribeAudio(req.file.buffer, req.file.mimetype, {
-    keyterms: sttKeyterms(getRegion(region) ? region : null),
-    diarize: req.body?.diarize !== 'false',
-  });
+  const keyterms = sttKeyterms(getRegion(region) ? region : null);
+  // Recordings: Deepgram (with speaker separation) or Whisper. Amazon Transcribe
+  // batch jobs need S3, so it is offered for live calls only.
+  if (req.body?.provider === 'whisper') {
+    const started = Date.now();
+    const w = await whisperTranscribe(req.file.buffer, req.file.mimetype, { hotwords: keyterms, filename: req.file.originalname });
+    return res.json({ ms: Date.now() - started, duration: w.duration, transcript: w.text, utterances: w.segments.map((g) => ({ speaker: 0, start: g.start, end: g.end, text: g.text, words: [] })) });
+  }
+  const result = await transcribeAudio(req.file.buffer, req.file.mimetype, { keyterms, diarize: req.body?.diarize !== 'false' });
   res.json(result);
+}));
+
+// Remove background noise from a recording (DeepFilterNet on the audio service).
+app.post('/api/denoise', upload(60, 1).single('audio'), wrap(async (req, res) => {
+  if (!req.file) throw badRequest('Upload an audio file.');
+  const started = Date.now();
+  const wav = await denoiseAudio(req.file.buffer, req.file.mimetype, req.file.originalname, 16000);
+  res.set({ 'Content-Type': 'audio/wav', 'X-Denoise-Ms': String(Date.now() - started) }).send(wav);
 }));
 
 // ---------------------------------------------------------------------------
 // Scoring
 // ---------------------------------------------------------------------------
 app.post('/api/assess', wrap(async (req, res) => {
-  const call = calls.get(req.body?.callId);
+  const callId = req.body?.callId;
+  const call = calls.get(callId);
   if (!call) throw Object.assign(new Error('Call not found (the server may have restarted).'), { status: 404 });
   if (!call.turns.some((t) => t.role === 'user')) {
     return res.json({ turns: call.turns, assessment: null, error: "Nothing to score: you didn't say anything on this call." });
   }
   try {
-    call.assessment ??= await assessCall(call.persona, call.turns);
+    if (!call.assessment) {
+      call.assessment = await assessCall(call.persona, call.turns);
+      saveCall(callId);
+    }
     res.json({ turns: call.turns, assessment: call.assessment });
   } catch (err) {
-    console.error('[assess]', err.message);
+    log('assess', err.message);
     res.json({ turns: call.turns, assessment: null, error: scoringError(err) });
   }
 }));
@@ -220,7 +417,7 @@ app.post('/api/assess-replay', wrap(async (req, res) => {
   try {
     res.json({ assessment: await assessCall(persona, clean) });
   } catch (err) {
-    console.error('[assess-replay]', err.message);
+    log('assess-replay', err.message);
     res.json({ assessment: null, error: scoringError(err) });
   }
 }));
@@ -234,11 +431,11 @@ app.post('/api/replays', wrap(async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // WebSockets
-//   /ws/call?scenario=|region=|replay=   browser <-> Deepgram Voice Agent (+ live STT of the trainee)
+//   /ws/call?scenario=|region=|replay=   a practice call (agent or pipeline engine)
 //   /ws/listen?region=                    live STT only (practising against a recording)
 // ---------------------------------------------------------------------------
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 
 server.on('upgrade', (req, socket, head) => {
   const { pathname } = new URL(req.url, 'http://localhost');
@@ -257,9 +454,28 @@ wss.on('connection', (browser, req) => {
 
 const sendJson = (ws, obj) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
 
+// A call may ask for any enabled speech recognition engine; otherwise the default.
+function pickStt(params) {
+  const want = params.get('stt');
+  return want && config.stt.enabled.includes(want) ? want : config.stt.provider;
+}
+
+// Keep-alive: ping every WS_PING_SECONDS; a client that misses two pings is dropped.
+function keepAlive(ws) {
+  let missed = 0;
+  ws.on('pong', () => (missed = 0));
+  const t = setInterval(() => {
+    if (missed >= 2) return ws.terminate();
+    missed++;
+    if (ws.readyState === WebSocket.OPEN) ws.ping();
+  }, config.limits.pingSeconds * 1000);
+  ws.on('close', () => clearInterval(t));
+}
+
 function handleListen(browser, params) {
+  keepAlive(browser);
   const region = getRegion(params.get('region')) ? params.get('region') : null;
-  const stt = openLiveStt({
+  const stt = gateway.stt.open(pickStt(params), {
     keyterms: sttKeyterms(region),
     onEvent: (e) => sendJson(browser, e),
     onError: (err) => sendJson(browser, { type: 'Error', description: err.message }),
@@ -270,94 +486,164 @@ function handleListen(browser, params) {
 }
 
 function handleCall(browser, params) {
+  if (shuttingDown) return browser.close(1012, 'Server restarting');
+  if (activeCalls.size >= config.limits.maxConcurrentCalls) {
+    sendJson(browser, { type: 'Error', description: 'All lines are busy: too many calls in progress. Try again in a minute.' });
+    return browser.close(1013, 'Too many calls');
+  }
   const persona = resolvePersona(params);
   if (!persona) return browser.close(4004, 'Unknown scenario');
+  keepAlive(browser);
 
+  const voice = voices.voiceForPersona(persona);
+  const fallbackVoice = voices.findVoice(persona.defaultVoice) ?? voices.BUILT_IN_VOICES[0];
+  const stt = pickStt(params);
+  const engine = chooseEngine(voice, stt);
   const callId = crypto.randomUUID();
-  const call = { persona, turns: [], startedAt: Date.now() };
+  const call = { persona, turns: [], startedAt: Date.now(), engine, voice: voice.label, stt };
   calls.set(callId, call);
-  const log = (...a) => console.log(`[call ${callId.slice(0, 8)}]`, ...a);
-  log('started', persona.id);
-  sendJson(browser, { type: 'CallStarted', callId, persona: publicPersona(persona) });
-
-  // Second, independent stream of the trainee's mic so words appear on screen
-  // while they speak (the Voice Agent only reports text after each turn).
-  const liveStt = openLiveStt({
-    keyterms: sttKeytermsFor(persona),
-    onEvent: (e) => sendJson(browser, e),
-    onError: (err) => log('live stt', err.message),
+  const clog = logger(`call ${callId.slice(0, 8)}`);
+  const ctx = { callId, scenario: persona.id };
+  clog('started', persona.id, `engine=${engine}`, `stt=${stt}`, `voice=${voice.label}`);
+  count('voice_calls_total', { engine });
+  audit('call_started', {
+    callId, scenario: persona.id, engine, stt,
+    tts: gateway.tts.providerName(voice), voiceId: voice.id,
+    llm: engine === 'agent' ? 'deepgram-agent' : `${config.llm.provider}/${config.llm.model}`,
+  });
+  sendJson(browser, {
+    type: 'CallStarted', callId, engine, voice: voice.label,
+    stt: gateway.stt.label(engine === 'agent' ? 'deepgram' : stt),
+    maxMinutes: config.limits.maxCallMinutes, persona: publicPersona(persona),
   });
 
-  const dg = new WebSocket(DEEPGRAM_AGENT_URL, { headers: { Authorization: `Token ${process.env.DEEPGRAM_API_KEY}` } });
-  let ready = false;
+  const addTurn = (role, content) => call.turns.push({ role, content, at: Date.now() - call.startedAt });
 
-  const keepAlive = setInterval(() => dg.readyState === WebSocket.OPEN && dg.send(JSON.stringify({ type: 'KeepAlive' })), 8000);
+  // Call length: a warning a minute before the limit, then a clean end.
+  const warnAt = MAX_CALL_MS - 60000;
+  const warning = warnAt > 0 && setTimeout(() => sendJson(browser, { type: 'Notice', message: 'One minute left on this practice call.' }), warnAt);
   const maxLength = setTimeout(() => {
-    sendJson(browser, { type: 'Notice', message: 'Maximum call length reached.' });
-    hangUp();
+    sendJson(browser, { type: 'Notice', message: `Maximum call length (${config.limits.maxCallMinutes} minutes) reached.` });
+    hangUp('Maximum call length reached');
   }, MAX_CALL_MS);
+  // No audio from the browser (the mic streams continuously, silence included)
+  // means the page or network has gone: end the call and free the line.
+  let lastAudio = Date.now();
+  const idle = setInterval(() => {
+    if (Date.now() - lastAudio > IDLE_MS) hangUp('No audio received');
+  }, 5000);
 
-  function hangUp() {
+  const session = engine === 'pipeline' ? pipelineSession() : agentSession();
+  activeCalls.set(callId, hangUp);
+
+  function hangUp(reason = 'Call ended') {
     if (call.endedAt) return;
     call.endedAt = Date.now();
-    clearInterval(keepAlive);
     clearTimeout(maxLength);
-    liveStt.close();
-    if (dg.readyState === WebSocket.OPEN || dg.readyState === WebSocket.CONNECTING) dg.terminate();
-    if (browser.readyState === WebSocket.OPEN) browser.close(1000, 'Call ended');
+    clearTimeout(warning);
+    clearInterval(idle);
+    activeCalls.delete(callId);
+    session.close();
+    saveCall(callId);
+    audit('call_ended', { callId, reason, seconds: Math.round((call.endedAt - call.startedAt) / 1000), turns: call.turns.length });
+    clog('ended:', reason, '| turns:', call.turns.length);
+    if (browser.readyState === WebSocket.OPEN) {
+      sendJson(browser, { type: 'CallEnded', reason });
+      browser.close(1000, 'Call ended');
+    }
   }
 
-  dg.on('message', (data, isBinary) => {
-    if (isBinary) {
-      if (browser.readyState === WebSocket.OPEN) browser.send(data, { binary: true });
-      return;
-    }
-    let msg;
-    try {
-      msg = JSON.parse(data.toString());
-    } catch {
-      return;
-    }
-    switch (msg.type) {
-      case 'Welcome':
-        dg.send(JSON.stringify(buildAgentSettings(persona)));
-        break;
-      case 'SettingsApplied':
-        ready = true;
-        break;
-      case 'ConversationText':
-        call.turns.push({ role: msg.role, content: msg.content, at: Date.now() - call.startedAt });
-        break;
-      case 'Error':
-      case 'Warning':
-        log(msg.type, JSON.stringify(msg));
-        break;
-    }
-    sendJson(browser, msg);
-  });
+  // ---- pipeline: our own STT -> LLM -> TTS, through the gateway ----
+  function pipelineSession() {
+    return startPipelineCall({
+      system: callerPrompt(persona),
+      opening: persona.opening,
+      voice,
+      fallbackVoice,
+      sttProvider: stt,
+      keyterms: sttKeytermsFor(persona),
+      ctx,
+      emit: (msg) => sendJson(browser, msg),
+      sendAudio: (pcm) => browser.readyState === WebSocket.OPEN && browser.send(pcm, { binary: true }),
+      onTurn: addTurn,
+      onFatal: () => hangUp('Speech recognition failed'),
+      log: clog,
+    });
+  }
 
-  dg.on('error', (err) => {
-    log('deepgram error', err.message);
-    if (!call.endedAt) sendJson(browser, { type: 'Error', description: `Could not reach Deepgram: ${err.message}` });
-  });
-  dg.on('unexpected-response', (_req, res) => {
-    log('deepgram rejected connection', res.statusCode);
-    sendJson(browser, { type: 'Error', description: `Deepgram rejected the connection (HTTP ${res.statusCode}). Check DEEPGRAM_API_KEY.` });
-    hangUp();
-  });
-  dg.on('close', (code, reason) => {
-    log('deepgram closed', code, reason.toString());
-    sendJson(browser, { type: 'CallEnded', reason: reason.toString() || 'Call ended' });
-    hangUp();
-  });
+  // ---- agent: the Deepgram Voice Agent runs the turn-taking ----
+  function agentSession() {
+    let ready = false;
+    // A second, independent STT stream of the trainee's mic so words appear on
+    // screen while they speak (the Voice Agent only reports text after each turn).
+    const liveStt = config.liveTranscript
+      ? gateway.stt.open('deepgram', { keyterms: sttKeytermsFor(persona), onEvent: (e) => sendJson(browser, e), onError: (err) => clog('live stt', err.message) }, ctx)
+      : null;
+    const dg = new WebSocket(config.deepgram.agentUrl, { headers: deepgramHeaders() });
+    const dgKeepAlive = setInterval(() => dg.readyState === WebSocket.OPEN && dg.send(JSON.stringify({ type: 'KeepAlive' })), 8000);
+
+    dg.on('message', (data, isBinary) => {
+      if (isBinary) {
+        if (browser.readyState === WebSocket.OPEN) browser.send(data, { binary: true });
+        return;
+      }
+      let msg;
+      try {
+        msg = JSON.parse(data.toString());
+      } catch {
+        return;
+      }
+      switch (msg.type) {
+        case 'Welcome':
+          dg.send(JSON.stringify(buildAgentSettings(persona)));
+          break;
+        case 'SettingsApplied':
+          ready = true;
+          break;
+        case 'ConversationText':
+          addTurn(msg.role, msg.content);
+          break;
+        case 'Error':
+        case 'Warning':
+          clog(msg.type, JSON.stringify(msg));
+          break;
+      }
+      sendJson(browser, msg);
+    });
+    dg.on('error', (err) => {
+      if (call.endedAt) return; // closed by us while still connecting
+      clog('deepgram error', err.message);
+      sendJson(browser, { type: 'Error', description: `Could not reach Deepgram: ${err.message}` });
+    });
+    dg.on('unexpected-response', (_req, res) => {
+      clog('deepgram rejected connection', res.statusCode);
+      sendJson(browser, { type: 'Error', description: `Deepgram rejected the connection (HTTP ${res.statusCode}). Check DEEPGRAM_API_KEY / DEEPGRAM_URL.` });
+      hangUp('Deepgram rejected the connection');
+    });
+    dg.on('close', (code, reason) => {
+      clog('deepgram closed', code, reason.toString());
+      hangUp(reason.toString() || 'Call ended');
+    });
+
+    return {
+      audio(chunk) {
+        if (ready && dg.readyState === WebSocket.OPEN) {
+          dg.send(chunk, { binary: true });
+          liveStt?.send(chunk);
+        }
+      },
+      close() {
+        clearInterval(dgKeepAlive);
+        liveStt?.close();
+        if (dg.readyState === WebSocket.OPEN || dg.readyState === WebSocket.CONNECTING) dg.terminate();
+      },
+    };
+  }
 
   browser.on('message', (data, isBinary) => {
     if (isBinary) {
-      if (ready && dg.readyState === WebSocket.OPEN) {
-        dg.send(data, { binary: true });
-        liveStt.send(data);
-      }
-      return;
+      lastAudio = Date.now();
+      return session.audio(data);
     }
     try {
       if (JSON.parse(data.toString()).type === 'HangUp') hangUp();
@@ -365,10 +651,7 @@ function handleCall(browser, params) {
       /* ignore */
     }
   });
-  browser.on('close', () => {
-    log('browser closed, turns:', call.turns.length);
-    hangUp();
-  });
+  browser.on('close', () => hangUp());
 }
 
 setInterval(() => {
@@ -376,4 +659,21 @@ setInterval(() => {
   for (const [id, c] of calls) if (c.startedAt < cutoff) calls.delete(id);
 }, 3600 * 1000).unref();
 
-server.listen(PORT, () => console.log(`Voice Trainer running at http://localhost:${PORT}`));
+// ---------------------------------------------------------------------------
+// Start and graceful shutdown
+// ---------------------------------------------------------------------------
+server.listen(config.port, () => {
+  log(`Voice Trainer running at http://localhost:${config.port}`);
+  for (const [k, v] of Object.entries(configSummary())) log(`  ${k.padEnd(13)} ${v}`);
+});
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  log(`${signal}: finishing ${activeCalls.size} call(s) and shutting down`);
+  for (const hangUp of activeCalls.values()) hangUp('Server restarting');
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 10000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

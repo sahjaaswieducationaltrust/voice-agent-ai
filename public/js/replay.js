@@ -9,7 +9,8 @@ import { CallScreen } from './callscreen.js';
 import { showResults } from './results.js';
 import { startAiCall } from './call.js';
 
-let file = null;
+let file = null; // what is transcribed and played (cleaned copy if noise removal is on)
+let sourceFile = null; // what the user uploaded
 let result = null;
 let roles = {}; // speaker -> 'customer' | 'agent' | 'ignore'
 let overrides = {}; // utterance index -> role (when speaker separation gets it wrong)
@@ -32,7 +33,7 @@ export async function initReplay(regions) {
   const drop = $('#drop');
   const pick = (f) => {
     if (!f) return;
-    file = f;
+    file = sourceFile = f;
     previewBuffer = null;
     $('#drop-file').textContent = `${f.name} · ${(f.size / 1048576).toFixed(1)} MB`;
     $('#btn-transcribe').disabled = false;
@@ -73,8 +74,18 @@ async function transcribe() {
   const btn = $('#btn-transcribe');
   btn.disabled = true;
   msg.className = 'msg';
-  msg.innerHTML = '<span class="spinner"></span> Transcribing with UK English speech-to-text…';
   try {
+    file = sourceFile;
+    previewBuffer = null;
+    if ($('#replay-denoise').checked) {
+      msg.innerHTML = '<span class="spinner"></span> Removing background noise (DeepFilterNet)…';
+      const f = new FormData();
+      f.append('audio', sourceFile, sourceFile.name);
+      const res = await fetch('/api/denoise', { method: 'POST', body: f });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Noise removal failed (${res.status})`);
+      file = new File([await res.blob()], sourceFile.name.replace(/\.[^.]+$/, '') + '.clean.wav', { type: 'audio/wav' });
+    }
+    msg.innerHTML = '<span class="spinner"></span> Transcribing with UK English speech-to-text…';
     const form = new FormData();
     form.append('audio', file, file.name);
     form.append('region', $('#replay-region').value);
@@ -221,6 +232,7 @@ async function practise() {
   screen.onMute = (m) => mic.setMuted(m);
   screen.meterYou.attach(mic.analyser);
   screen.meterCaller.attach(player.analyser);
+  screen.attachAudio(mic, player);
 
   let buffer;
   try {

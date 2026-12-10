@@ -1,5 +1,5 @@
 // Live call with the AI caller (Deepgram Voice Agent).
-import { api, json, toast } from './util.js';
+import { api, json, toast, sttChoice } from './util.js';
 import { Mic, Player } from './audio.js';
 import { CallScreen } from './callscreen.js';
 import { showResults } from './results.js';
@@ -48,9 +48,12 @@ export async function startAiCall(query, card = {}) {
   const player = new Player(OUTPUT_RATE);
   screen.meterYou.attach(mic.analyser);
   screen.meterCaller.attach(player.analyser);
+  screen.attachAudio(mic, player);
   screen.onMute = (m) => mic.setMuted(m);
 
   const params = new URLSearchParams(query);
+  const stt = sttChoice();
+  if (stt && !params.has('stt')) params.set('stt', stt);
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/call?${params}`);
   ws.binaryType = 'arraybuffer';
 
@@ -102,11 +105,16 @@ export async function startAiCall(query, card = {}) {
       case 'CallStarted':
         call.callId = msg.callId;
         call.persona = msg.persona;
+        if (msg.engine) screen.convo.sys([msg.engine === 'pipeline' ? 'Own pipeline' : 'Deepgram Voice Agent', `voice: ${msg.voice}`, msg.stt && `speech-to-text: ${msg.stt}`].filter(Boolean).join(' · '));
         screen.setHeader({
           callerName: msg.persona.caller.name,
           meta: [msg.persona.caller.role, msg.persona.level].filter(Boolean).join(' · '),
           task: msg.persona.summary,
         });
+        break;
+      case 'Notice':
+        screen.convo.sys(msg.message);
+        toast(msg.message);
         break;
       case 'SettingsApplied':
         call.ready = true;
@@ -148,9 +156,6 @@ export async function startAiCall(query, card = {}) {
       case 'Error':
         screen.status(`Problem: ${msg.description || msg.message || 'unknown error'}`);
         toast(msg.description || msg.message || 'Something went wrong', true);
-        break;
-      case 'Notice':
-        toast(msg.message);
         break;
       case 'CallEnded':
         finish({ showFeedback: true });

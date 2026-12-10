@@ -1,0 +1,43 @@
+# Voice Trainer: web app + self-hosted audio service (cloning, noise removal).
+# Speech-to-text / TTS use whatever deploy/.env points at: Deepgram cloud by
+# default, or your own Deepgram (add docker-compose.deepgram.yml).
+#
+#   cp ../.env.example .env        # then fill it in
+#   docker compose up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d          # audio service on a GPU
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.deepgram.yml up -d
+name: voice-trainer
+
+services:
+  app:
+    build: ..
+    env_file: .env
+    environment:
+      AUDIO_SERVICE_URL: http://audio:8800
+      DATA_DIR: /app/data
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - app-data:/app/data
+    depends_on:
+      - audio
+    restart: unless-stopped
+    stop_grace_period: 15s
+
+  audio:
+    build: ../services/audio
+    environment:
+      AUDIO_SERVICE_TOKEN: ${AUDIO_SERVICE_TOKEN:-}
+      AUDIO_DEVICE: ${AUDIO_DEVICE:-auto}
+      CLONE_MODEL: ${CLONE_MODEL:-turbo}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - audio-models:/models   # model weights, downloaded once
+      - audio-data:/data       # cloned voices + consent metadata
+    # Not published: only the app talks to it, over the compose network.
+    restart: unless-stopped
+
+volumes:
+  app-data:
+  audio-models:
+  audio-data:

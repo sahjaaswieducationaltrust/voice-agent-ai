@@ -254,3 +254,21 @@ h3.good { color: var(--good); } h3.warn { color: var(--warn); } h3.bad { color: 
   .map-wrap { position: static; }
   .sidebar { width: 72px; } .brand span, .nav a { font-size: 0; } .nav .ico { font-size: 16px; } .health { display: none; }
 }
+
+/* Line conditions panel on the call screen */
+.line-panel { display: grid; gap: 8px; }
+.field.small { font-size: 12px; gap: 4px; }
+.field.small select { padding: 6px 8px; font-size: 13px; }
+.check.small { font-size: 12px; line-height: 1.35; }
+.line-panel input[type='range'] { width: 100%; accent-color: #f5b041; }
+.cpu-warn { border-left: 3px solid #f5b041; padding: 8px 10px; background: rgba(245, 176, 65, 0.08); border-radius: 6px; }
+
+/* sidebar setting: speech-to-text engine */
+.side-setting { margin-top: 22px; padding: 0 8px; display: grid; gap: 6px; }
+.side-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+.side-setting select { width: 100%; }
+.side-hint { font-size: 12px; color: var(--dim); min-height: 1em; }
+.engine-checks { display: flex; gap: 16px; flex-wrap: wrap; font-weight: 400; }
+.engine-checks label { display: flex; gap: 6px; align-items: center; color: var(--ink); }
+.engine-checks label.off { color: var(--dim); }
+tr.unavailable td { opacity: .55; }

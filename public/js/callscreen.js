@@ -1,6 +1,6 @@
 // Shared call screen: header, timer, status, meters, slang list, latency, controls.
 import { $, esc, initials, clock } from './util.js';
-import { Meter } from './audio.js';
+import { Meter, LINE_PRESETS, NOISE_TYPES } from './audio.js';
 import { Convo } from './transcript.js';
 import { showPage } from './main.js';
 
@@ -58,6 +58,31 @@ export class CallScreen {
     }
     if (meta) $('#call-meta').textContent = meta;
     if (task) $('#call-task').textContent = task;
+  }
+  // Line-condition controls. Settings are remembered between calls.
+  attachAudio(mic, player) {
+    const saved = JSON.parse(localStorage.getItem('lineConditions') || '{}');
+    const st = { line: 'clear', noise: 'none', level: 0.35, denoise: false, narrow: false, ...saved };
+    const save = () => localStorage.setItem('lineConditions', JSON.stringify(st));
+    const opts = (o, cur) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(v.label ?? v)}</option>`).join('');
+    $('#lc-line').innerHTML = opts(LINE_PRESETS, st.line);
+    $('#lc-noise').innerHTML = opts(NOISE_TYPES, st.noise);
+    $('#lc-level').value = st.level;
+    $('#lc-denoise').checked = st.denoise;
+    $('#lc-denoise').disabled = !mic.denoiseAvailable;
+    $('#lc-denoise').closest('label').title = mic.denoiseAvailable ? '' : 'Noise removal could not load in this browser';
+    $('#lc-narrow').checked = st.narrow;
+
+    player.setLine(st.line);
+    player.setNoise(st.noise, st.level);
+    mic.setDenoise(st.denoise && mic.denoiseAvailable);
+    mic.setNarrowband(st.narrow);
+
+    $('#lc-line').onchange = (e) => { st.line = e.target.value; player.setLine(st.line); save(); };
+    $('#lc-noise').onchange = (e) => { st.noise = e.target.value; player.setNoise(st.noise, st.level); save(); };
+    $('#lc-level').oninput = (e) => { st.level = +e.target.value; player.setNoiseLevel(st.level); save(); };
+    $('#lc-denoise').onchange = (e) => { st.denoise = e.target.checked; mic.setDenoise(st.denoise); save(); };
+    $('#lc-narrow').onchange = (e) => { st.narrow = e.target.checked; mic.setNarrowband(st.narrow); save(); };
   }
   addButton(label, onClick, cls = 'ghost') {
     const b = document.createElement('button');

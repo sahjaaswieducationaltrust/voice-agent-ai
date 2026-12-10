@@ -1,0 +1,32 @@
+# Caller lines for the voice evaluation: everyday contact-centre speech with UK
+# slang, numbers and domain words. One sentence per line; lines starting with # are skipped.
+Hiya, I'm ringing about my payment, it never went through last week.
+I've been on hold for forty minutes and I'm proper fuming now.
+My reference number is four seven two, nine one eight, three three.
+I'm skint till the end of the month, so I can't pay the full amount.
+Can you tell me why the arrears have gone up to six hundred and twenty quid?
+Me and the kids' mum split up two years ago, and nobody's sorted it since.
+I've got a new partner now and she's got a little one, does that count?
+Honestly love, I'm at the end of my tether with all this.
+I sent the letter on the fourteenth of March and heard nothing back.
+Aye, that's right, I moved up to Glasgow in the summer.
+Look mate, I'm not being funny, but this is bang out of order.
+I work zero-hours, so some weeks I get nothing at all.
+Can I pay a tenner a week instead? That's all I can manage.
+Sorry, I didn't catch that, can you say it again a bit slower?
+My date of birth is the third of July, nineteen eighty-six.
+I'm knackered, I've just come off a twelve-hour shift.
+Is this going to affect my benefits? Universal Credit, I mean.
+I'm gutted, to be honest, I thought this was all sorted.
+Right, so what happens if I can't make the payment on Friday?
+My postcode is L four, seven A B. It's Liverpool.
+The kids stay with me every other weekend and half the holidays.
+I rang last Tuesday and the fella said someone would call me back.
+I don't want any hassle, I just want to know what I owe.
+She's been kicking off about it, and I don't know what to do.
+Can you send it in writing? I don't trust it over the phone.
+I'm not being funny, but you lot keep losing my paperwork.
+Cheers for that, you've been dead helpful, ta-ra.
+Do you need my national insurance number? It's on the letter somewhere.
+I've had a right faff trying to log in to the online account.
+Thanks for your patience, I know it's not your fault.

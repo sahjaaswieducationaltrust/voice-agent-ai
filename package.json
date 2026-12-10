@@ -2,16 +2,28 @@
   "name": "voice-trainer",
   "version": "0.1.0",
   "private": true,
-  "description": "AI caller simulator for contact-centre training, built on the Deepgram Voice Agent API",
+  "description": "AI caller simulator for contact-centre training: Deepgram STT/TTS (cloud or self-hosted), self-hosted voice cloning and noise removal",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "eval:fetch": "node eval/fetch-openslr83.js",
+    "eval:prepare": "node eval/prepare.js",
+    "eval:stt": "node eval/stt.js",
+    "eval:tts": "node eval/tts.js",
+    "eval:listening": "node eval/listening-summary.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
-    "@anthropic-ai/sdk": "latest",
+    "@anthropic-ai/bedrock-sdk": "^1.2.1",
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@aws-sdk/client-polly": "^3.1187.0",
+    "@aws-sdk/client-transcribe-streaming": "^3.1187.0",
+    "@sapphi-red/web-noise-suppressor": "^0.4.2",
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
     "multer": "^2.0.0",

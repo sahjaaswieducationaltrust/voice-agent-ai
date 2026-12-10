@@ -69,8 +69,15 @@ function renderDetail() {
 
     <div class="panel">
       <div class="row between">
-        <div><h3>Voice check</h3><p class="muted small" style="margin:0">Speaks the first sample line, plays it, then transcribes it with UK English speech-to-text and compares the result word by word.</p></div>
-        <button class="btn primary" id="rd-check">Run check</button>
+        <div><h3>Voice check</h3><p class="muted small" style="margin:0">Speaks the first sample line, plays it, then transcribes it with UK English speech-to-text and compares the result word by word. Pick a line condition to hear the voice, and test recognition, as it would sound on a real call.</p></div>
+        <div class="row gap">
+          <select id="rd-line" title="Line condition for samples and the check">
+            <option value="clear">Clear line</option>
+            <option value="phone">Phone line (8 kHz)</option>
+            <option value="mobile">Poor mobile</option>
+          </select>
+          <button class="btn primary" id="rd-check">Run check</button>
+        </div>
       </div>
       <div class="checks" id="rd-checks"></div>
     </div>
@@ -108,9 +115,15 @@ function renderDetail() {
 
 async function tts(region, text) {
   const t0 = performance.now();
-  const res = await fetch('/api/tts', json({ region: region.id, text }));
+  const line = $('#rd-line')?.value || 'clear';
+  const res = await fetch('/api/tts', json({ region: region.id, text, line }));
   if (!res.ok) throw new Error((await res.json()).error);
-  return { blob: await res.blob(), ms: Math.round(performance.now() - t0), voice: decodeURIComponent(res.headers.get('X-Voice-Label') || '') };
+  return {
+    blob: await res.blob(),
+    ms: Math.round(performance.now() - t0),
+    voice: decodeURIComponent(res.headers.get('X-Voice-Label') || ''),
+    line: $('#rd-line')?.selectedOptions[0]?.textContent ?? 'Clear line',
+  };
 }
 
 function play(blob) {
@@ -161,13 +174,13 @@ async function runCheck(r) {
   };
   try {
     set('tts', 'run');
-    const { blob, ms, voice } = await tts(r, expected);
-    set('tts', 'ok', esc(voice), `${ms} ms`);
+    const { blob, ms, voice, line } = await tts(r, expected);
+    set('tts', 'ok', `${esc(voice)} · ${esc(line)}`, `${ms} ms`);
 
     set('play', 'run', 'Listen for the accent and the slang.');
     set('stt', 'run');
     const form = new FormData();
-    form.append('audio', blob, 'sample.mp3');
+    form.append('audio', blob, blob.type === 'audio/wav' ? 'sample.wav' : 'sample.mp3');
     form.append('region', r.id);
     form.append('diarize', 'false');
     const t0 = performance.now();

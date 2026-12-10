@@ -1,0 +1,33 @@
+# Add the CosyVoice clone engine (GPU). The app then offers Chatterbox and CosyVoice.
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml -f docker-compose.cosyvoice.yml up -d --build
+# Requires the NVIDIA driver and NVIDIA Container Toolkit on the host.
+services:
+  app:
+    environment:
+      COSYVOICE_URL: http://cosyvoice:8810
+      COSYVOICE_TOKEN: ${COSYVOICE_TOKEN:-}
+
+  cosyvoice:
+    build:
+      context: ../services/cosyvoice
+      args:
+        COSYVOICE_REF: ${COSYVOICE_REF:-main}
+    environment:
+      COSYVOICE_TOKEN: ${COSYVOICE_TOKEN:-}
+      COSYVOICE_MODEL: ${COSYVOICE_MODEL:-FunAudioLLM/Fun-CosyVoice3-0.5B-2512}
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - cosyvoice-models:/models
+      - cosyvoice-data:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+
+volumes:
+  cosyvoice-models:
+  cosyvoice-data:
