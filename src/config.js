@@ -42,7 +42,9 @@ function deepgramConfig() {
 
 function llmConfig() {
   // "openai" / "open_ai" = the OpenAI API itself (an OpenAI-compatible server at api.openai.com).
-  const raw = oneOf('LLM_PROVIDER', [...LLM_PROVIDERS, 'open_ai', 'openai'], 'anthropic');
+  // No LLM_PROVIDER set: use OpenAI when only an OpenAI key is present, else Claude.
+  const fallback = str('OPENAI_API_KEY') && !str('ANTHROPIC_API_KEY') ? 'openai' : 'anthropic';
+  const raw = oneOf('LLM_PROVIDER', [...LLM_PROVIDERS, 'open_ai', 'openai'], fallback);
   const provider = raw === 'open_ai' || raw === 'openai' ? 'openai_compatible' : raw;
   const defaults = {
     anthropic: { model: 'claude-haiku-5-5', assess: 'claude-opus-5-5' },
@@ -50,10 +52,16 @@ function llmConfig() {
     bedrock: { model: 'anthropic.claude-haiku-5-5', assess: 'anthropic.claude-opus-5-5' },
     openai_compatible: { model: 'gpt-4o-mini', assess: 'gpt-4o' },
   }[provider];
+  // A model name left over from another provider (e.g. claude-* with OpenAI) would
+  // fail on every call: fall back to that provider's default instead.
+  const fits = (m) => provider === 'anthropic' ? /^claude/i.test(m)
+    : provider === 'bedrock' ? /anthropic\.|claude/i.test(m)
+    : !/^(claude|anthropic\.)/i.test(m);
+  const pick = (k, d) => (fits(str(k)) ? str(k, d) : d);
   return {
     provider,
-    model: str('LLM_MODEL', defaults.model),
-    assessModel: str('ASSESS_MODEL', defaults.assess),
+    model: pick('LLM_MODEL', defaults.model),
+    assessModel: pick('ASSESS_MODEL', defaults.assess),
     // openai_compatible: your own server, e.g. vLLM at http://llm:8000/v1
     baseUrl: trimSlash(str('LLM_BASE_URL')),
     apiKey: str('LLM_API_KEY') || (provider === 'openai_compatible' ? str('OPENAI_API_KEY') : ''),

@@ -35,9 +35,9 @@ export function awsLikelyConfigured() {
 }
 
 const STT_LABELS = {
-  deepgram: () => `Deepgram ${config.stt.model}${config.deepgram.mode === 'self-hosted' ? ' (self-hosted)' : ''}`,
+  deepgram: () => `Deepgram ${config.stt.model.replace(/^nova/, 'Nova')}${config.deepgram.mode === 'self-hosted' ? ' (self-hosted)' : ''}`,
   transcribe: () => `Amazon Transcribe (${config.aws.region})`,
-  whisper: () => 'Whisper (self-hosted)',
+  whisper: () => 'Whisper large-v3-turbo (self-hosted)',
 };
 
 // What the browser may offer. `available` is a best guess: a provider can still
