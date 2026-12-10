@@ -17,7 +17,7 @@ import { assessCall } from './src/assess.js';
 import { transcribeAudio, checkDeepgram } from './src/deepgram.js';
 import { checkLlm } from './src/llm.js';
 import { startPipelineCall } from './src/pipeline.js';
-import { gateway } from './src/gateway/index.js';
+import { gateway, awsLikelyConfigured } from './src/gateway/index.js';
 import { forStorage } from './src/gateway/guardrails.js';
 import { audit } from './src/gateway/audit.js';
 import { metricsText, gauge, count } from './src/gateway/telemetry.js';
@@ -164,12 +164,34 @@ app.get('/api/options', (_req, res) => {
 });
 
 // Which model does each job, in plain words for the "How a call works" strip.
+// Readable model names: claude-haiku-5-5 -> "Claude Haiku 5.5", gpt-4o-mini -> "GPT-4o mini".
+function prettyModel(id) {
+  const m = id.replace(/^anthropic\./, '');
+  const claude = m.match(/^claude-([a-z]+)-(\d+)-(\d+)/i);
+  if (claude) return `Claude ${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2]}.${claude[3]}`;
+  if (/^gpt-/i.test(m)) return m.replace(/^gpt-/i, 'GPT-').replace(/-mini$/, ' mini').replace(/-nano$/, ' nano');
+  return m;
+}
+
+// Which model does each job, in plain words for the "How a call works" strip.
+// Says so when a step runs through Deepgram's own AI access or has no credentials.
 function modelSummary() {
-  const { provider, model, assessModel, baseUrl } = config.llm;
-  const vendor = { anthropic: 'Claude', bedrock: 'Claude on Bedrock', openai_compatible: baseUrl && !/api\.openai\.com/.test(baseUrl) ? 'Self-hosted' : 'OpenAI' }[provider] ?? provider;
+  const { provider, model, assessModel, baseUrl, apiKey } = config.llm;
+  const selfHosted = provider === 'openai_compatible' && baseUrl && !/api\.openai\.com/.test(baseUrl);
+  const name = (id) =>
+    provider === 'bedrock' ? `${prettyModel(id)} on Bedrock`
+      : selfHosted ? `${id} (self-hosted)`
+        : provider === 'openai_compatible' ? `OpenAI ${prettyModel(id)}`
+          : prettyModel(id);
+  const hasCredentials = provider === 'bedrock' ? awsLikelyConfigured()
+    : provider === 'anthropic' ? Boolean(process.env.ANTHROPIC_API_KEY)
+      : Boolean(apiKey || selfHosted);
+  const keyName = { anthropic: 'ANTHROPIC_API_KEY', bedrock: 'AWS credentials', openai_compatible: 'OPENAI_API_KEY' }[provider];
+  // Stock-voice calls run on the Deepgram Voice Agent, which uses Deepgram's own access to the model when no key is set.
+  const viaDeepgram = provider !== 'bedrock' && !hasCredentials && config.callEngine !== 'pipeline';
   return {
-    caller: `${vendor} ${model}`,
-    scoring: `${vendor} ${assessModel}`,
+    caller: viaDeepgram ? `${name(model)} (through Deepgram)` : hasCredentials ? name(model) : `Not set up: add ${keyName}`,
+    scoring: hasCredentials ? name(assessModel) : `Not set up: add ${keyName}`,
     voice: 'Deepgram Aura-2',
     clone: enabledCloneEngines().map(engineLabel),
     denoise: audioServiceEnabled() ? 'DeepFilterNet' : null,
