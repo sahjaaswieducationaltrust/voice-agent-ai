@@ -272,3 +272,20 @@ h3.good { color: var(--good); } h3.warn { color: var(--warn); } h3.bad { color: 
 .engine-checks label { display: flex; gap: 6px; align-items: center; color: var(--ink); }
 .engine-checks label.off { color: var(--dim); }
 tr.unavailable td { opacity: .55; }
+
+/* ---------- Brand, "how a call works", section heads ---------- */
+.brand-text { display: grid; line-height: 1.15; }
+.brand-text small { font-size: 12px; font-weight: 500; color: var(--muted); }
+.level.beginner { color: var(--good); background: #0f2a20; }
+.uses { color: var(--dim); font-size: 13px; margin: 6px 0 0; }
+.how { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 30px; }
+.how-step { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 4px; align-content: start; }
+.how-step b { font-size: 14px; }
+.how-step span { font-size: 13px; color: var(--muted); }
+.how-step em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--you); margin-top: 4px; }
+.section-head { margin: 30px 0 12px; }
+.section-head h2 { font-size: 18px; }
+.section-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; max-width: 760px; }
+.section-head a { text-decoration: none; white-space: nowrap; }
+.clone-off { background: var(--panel-2); border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; color: var(--muted); font-size: 13px; }
+@media (max-width: 900px) { .how { grid-template-columns: 1fr 1fr; } }

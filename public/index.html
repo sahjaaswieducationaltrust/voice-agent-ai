@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Voice Trainer</title>
+  <title>AI Telephony Voice Simulator</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -11,7 +11,7 @@
   <aside class="sidebar">
     <a class="brand" href="#/calls">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="12" width="3" height="8" rx="1.5"/><rect x="9" y="7" width="3" height="18" rx="1.5"/><rect x="15" y="3" width="3" height="26" rx="1.5"/><rect x="21" y="9" width="3" height="14" rx="1.5"/><rect x="27" y="13" width="3" height="6" rx="1.5"/></svg>
-      <span>Voice Trainer</span>
+      <span class="brand-text">AI Telephony<small>Voice Simulator</small></span>
     </a>
     <nav class="nav">
       <a href="#/calls" data-nav="calls"><span class="ico">☎</span>Practice calls</a>
@@ -36,12 +36,28 @@
       <header class="page-head">
         <div>
           <div class="kicker">Practice calls</div>
-          <h1>Who's on the line today?</h1>
-          <p class="sub">Pick a caller and press <b>Start call</b>. Use a headset.</p>
+          <h1>Practise a customer call with an AI caller</h1>
+          <p class="sub">The AI plays the customer and talks to you live, like a real phone call. Use a headset.</p>
         </div>
       </header>
+
+      <div class="how" id="how-it-works">
+        <div class="how-step"><b>1. You speak</b><span>Speech-to-text turns your words into text</span><em id="m-stt">…</em></div>
+        <div class="how-step"><b>2. The caller thinks</b><span>An AI model plays the customer and decides what to say</span><em id="m-caller">…</em></div>
+        <div class="how-step"><b>3. The caller speaks</b><span>Text-to-speech gives the caller a voice</span><em id="m-voice">…</em></div>
+        <div class="how-step"><b>4. Your feedback</b><span>After the call, an AI model scores you against a checklist</span><em id="m-scoring">…</em></div>
+      </div>
+
+      <div class="section-head">
+        <h2>Scenario calls</h2>
+        <p>A full customer call with a goal. You are scored at the end on how you handled it.</p>
+      </div>
       <div id="scenario-list" class="scenario-list"></div>
-      <div class="section-title">Quick accent calls <a href="#/lab">Open the accent lab →</a></div>
+
+      <div class="section-head">
+        <h2>Accent practice</h2>
+        <p>A short call with a customer from one UK region, using their local accent and slang. Use it to get used to understanding different callers. <a href="#/lab">More accent tools →</a></p>
+      </div>
       <div id="accent-strip" class="accent-strip"></div>
     </section>
 
@@ -50,8 +66,9 @@
       <header class="page-head">
         <div>
           <div class="kicker">Accent lab</div>
-          <h1>Check each accent before a demo</h1>
-          <p class="sub">Click a place on the map, then listen, test or call.</p>
+          <h1>Explore UK accents and slang</h1>
+          <p class="sub">Click a place on the map to hear sample lines, see local slang, check that speech-to-text understands it, or start a call.</p>
+          <p class="uses">Uses: Deepgram Aura-2 (caller voice) · Deepgram nova-3 (speech check)</p>
         </div>
       </header>
       <div class="lab">
@@ -71,7 +88,8 @@
         <div>
           <div class="kicker">Recorded calls</div>
           <h1>Practise against a real customer recording</h1>
-          <p class="sub">Upload a customer recording, then reply to each line, or continue live with the AI as that customer.</p>
+          <p class="sub">Upload a real customer recording. Reply to each customer line yourself, or let the AI carry on the call as that customer.</p>
+          <p class="uses">Uses: Deepgram nova-3 (transcription and who-said-what) · DeepFilterNet (noise removal, optional) · the AI caller model</p>
         </div>
       </header>
       <div class="steps" id="replay-steps">
@@ -117,14 +135,18 @@
       <header class="page-head">
         <div>
           <div class="kicker">Voices</div>
-          <h1>Voice library</h1>
-          <p class="sub">Clone a voice, then choose which voice each caller uses.</p>
+          <h1>Caller voices</h1>
+          <p class="sub">Choose the voice each caller speaks with. Stock voices are ready to use; you can also clone a real person's voice (with their permission).</p>
+          <p class="uses">Uses: Deepgram Aura-2 (stock voices) · Chatterbox / CosyVoice (cloning, self-hosted)</p>
         </div>
       </header>
-      <div class="grid-2">
-        <div class="panel">
-          <h3>Clone from a recording</h3>
-          <p class="muted small" id="clone-note">One speaker, no music. 10–20 seconds of clear speech in total. CosyVoice uses the first clip only (3–30 s).</p>
+      <div class="panel">
+        <h3>Who speaks with which voice</h3>
+        <table class="table" id="assign-table"><thead><tr><th>Caller</th><th>Used for</th><th>Voice</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="panel">
+          <h3>Clone a voice from a recording</h3>
+          <p class="muted small" id="clone-note">Upload 10–20 seconds of one person speaking clearly, with no music. The new voice can then be given to any caller above.</p>
           <div id="clone-status" class="muted small"></div>
           <form id="clone-form" class="form">
             <label class="field">Voice name <input type="text" name="label" placeholder="e.g. Danny, Scouse male" required /></label>
@@ -136,24 +158,9 @@
             <label class="check"><input type="checkbox" name="consentConfirmed" value="true" required /><span>The speaker has agreed to their voice being cloned for this training tool.</span></label>
             <div class="row gap"><button class="btn primary" type="submit">Clone voice</button><span class="msg" id="clone-msg"></span></div>
           </form>
-        </div>
-        <div class="panel">
-          <h3>Add a Deepgram voice</h3>
-          <p class="muted small">Aura model name, e.g. <code>aura-2-draco-en</code>.</p>
-          <form id="add-form" class="form">
-            <label class="field">Deepgram model <input type="text" name="voiceId" placeholder="aura-2-…-en" required /></label>
-            <label class="field">Label <input type="text" name="label" required /></label>
-            <label class="field">Accent / region <select name="region" class="region-select"></select></label>
-            <div class="row gap"><button class="btn primary" type="submit">Add voice</button><span class="msg" id="add-msg"></span></div>
-          </form>
-        </div>
       </div>
       <div class="panel">
-        <h3>Who speaks with which voice</h3>
-        <table class="table" id="assign-table"><thead><tr><th>Caller</th><th>Used for</th><th>Voice</th></tr></thead><tbody></tbody></table>
-      </div>
-      <div class="panel">
-        <h3>Library</h3>
+        <h3>All voices</h3>
         <table class="table" id="voice-table"><thead><tr><th>Voice</th><th>Accent</th><th>Engine</th><th>Consent</th><th></th></tr></thead><tbody></tbody></table>
       </div>
     </section>

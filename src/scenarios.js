@@ -1,99 +1,135 @@
 // Practice-call scenarios. Each has a public card (shown to the trainee),
 // a hidden caller brief (only the AI caller sees it) and a scoring rubric.
 //
-// NOTE: policy details below (thresholds, timescales) are ILLUSTRATIVE for demos.
-// Replace them with your client's real procedures before a production rollout.
+// NOTE: these are generic UK contact-centre examples. Policy details are ILLUSTRATIVE;
+// replace them with your organisation's own scenarios and procedures.
 
 export const SCENARIOS = [
   {
-    id: 'paying-parent-income-drop',
-    level: 'Intermediate',
-    title: 'Paying parent — income has dropped',
+    id: 'insurance-burst-pipe',
+    level: 'Beginner',
+    title: 'Home insurance — burst pipe claim',
     summary:
-      'A paying parent rings because his payments feel unaffordable after a change of job. He is frustrated and has already called once. Handle the call, check identity, gather the facts and explain what happens next.',
-    caller: { name: 'Mark Davies', role: 'paying parent' },
-    region: 'manchester',
-    setting: 'a UK child maintenance helpline',
-    defaultVoice: 'dg-draco', // British male
+      'A customer rings the claims line because a pipe has burst and water is coming through the kitchen ceiling. Take the claim, check the policy holder, make sure the water is under control and explain what happens next.',
+    caller: { name: 'Chloe Bennett', role: 'policy holder' },
+    region: 'cardiff',
+    setting: 'a UK home insurance claims line',
+    defaultVoice: 'dg-athena', // British female
     opening:
-      "Yeah, hiya. Look, I rang last week about this and got nowhere, so I'm hoping you can actually sort it. My child maintenance is way too much now, I've changed jobs and I'm proper skint.",
-    keyterms: ['child maintenance', 'Direct Pay', 'Collect and Pay', 'case reference', 'national insurance number', 'recalculation', 'payslips', 'delivery driver'],
+      "Hiya, um, I need to make a claim, I think? A pipe's burst upstairs and there's water coming through my kitchen ceiling. I've never done this before.",
+    keyterms: ['policy number', 'claim reference', 'stopcock', 'escape of water', 'excess', 'loss adjuster', 'emergency plumber', 'contents', 'buildings cover'],
     brief: `
-You are Mark Davies, 38, from Levenshulme in Manchester. You pay child maintenance for your two children (Maisie, 9, and Jack, 6), who live with your ex-partner, Leanne.
+You are Chloe Bennett, 29, from Canton in Cardiff. You own a small two-bed terraced house with your partner.
 
-Facts (reveal ONLY when the call handler asks for them — do not volunteer them all at once):
-- Full name: Mark Anthony Davies. Date of birth: 14th March 1988.
-- Postcode: M19 2PQ. First line of address: 27 Cromwell Grove.
-- Case reference: C M 4 4 1 7 2 2 0 9 (say it slowly in groups if asked).
-- Mobile: 07700 900 418.
-- You used to be a warehouse supervisor at a distribution centre earning about £640 a week before tax.
-- You were made redundant and on the 4th of November started as a delivery driver for an agency, about £430 a week before tax, hours vary week to week.
-- You pay £96 a week at the moment through Direct Pay, straight to Leanne. You have not missed a payment and you are proud of that.
-- You have two payslips from the new job and can send them.
-- You rang last week; the person said "someone will call you back" and nobody did. This is why you are annoyed.
+Facts (reveal ONLY when the call handler asks for them):
+- Full name: Chloe Ann Bennett. Date of birth: 3rd February 1997.
+- Postcode: CF5 1JX. First line of address: 18 Severn Grove.
+- Policy number: H Q 5 5 0 2 9 1 7 (buildings and contents, with the same insurer for three years).
+- Mobile: 07700 900 233.
+- About an hour ago you heard dripping; the pipe under the bathroom floor has burst. Water is coming through the kitchen ceiling light.
+- You have NOT turned the water off yet because you don't know where the stopcock is. (It is under the kitchen sink, if the handler suggests looking there.)
+- The kitchen floor, a rug and the fridge-freezer are wet. Nobody is hurt.
+- You have photos on your phone.
 
 How you behave:
-- Start frustrated and a bit short. You are not abusive, but you might say things like "this is taking the mick".
-- If the handler apologises, shows they understand, and takes ownership, calm down noticeably and become cooperative.
-- If they ask security questions before letting you explain, grumble briefly ("go on then") but answer.
-- If they're vague, ask "so what actually happens now?" and "how long will that take?".
-- If asked whether you can keep paying, say you will but it's leaving you short for rent.
-- If they tell you to stop paying or reduce payments yourself, sound surprised ("Am I allowed to do that?").
+- Polite, a bit flustered and unsure of the process. Say "sorry" a lot. Use Welsh-English words occasionally ("tidy", "now in a minute", "lush").
+- If the handler asks about safety (water near the light, electrics), get worried and say you'll keep away from the light switch.
+- If they help you find the stopcock, go and turn it off and say "Oh, it's stopped dripping as much".
+- Ask "Will I have to pay anything?" and "When will someone come out?".
 `.trim(),
     rubric: [
-      'Opening: professional greeting, introduces self, establishes reason for call',
-      'Identity & data protection: confirms identity (e.g. full name, date of birth, postcode/address, case reference) BEFORE discussing case details',
-      'Empathy & de-escalation: acknowledges frustration and the missed callback, takes ownership without blaming colleagues',
-      'Fact-finding: new employer/type of work, start date, new weekly or annual income, variable hours, evidence (payslips)',
-      'Explaining next steps: change of circumstances will be recorded; payments may be recalculated if income has changed enough (illustrative threshold: 25% or more); evidence may be requested; keep paying the current amount until told otherwise; realistic timescale',
-      'Accuracy: does not promise a specific new amount or tell the caller to stop/reduce payments himself',
-      'Close: summarises actions, checks understanding, offers further help, confirms contact details for callback',
+      'Opening: professional greeting, introduces self, reassures a first-time claimant',
+      'Safety first: checks nobody is hurt, warns about water near electrics/lights, helps the caller stop the water (stopcock)',
+      'Identity & policy: confirms the policy holder (name, date of birth, address or policy number) before taking claim details',
+      'Fact-finding: what happened and when, where the leak is, what is damaged, whether photos exist',
+      'Explaining next steps: claim reference, emergency plumber or repair arranged per policy, the excess may apply, keep receipts and photos, realistic timescale',
+      'Accuracy: does not promise the claim is accepted or quote a settlement amount',
+      'Close: summarises, checks understanding, confirms contact number, offers further help',
     ],
   },
   {
-    id: 'receiving-parent-payments-stopped',
-    level: 'Advanced',
-    title: 'Receiving parent — payments have stopped',
+    id: 'breakdown-motorway',
+    level: 'Intermediate',
+    title: 'Car breakdown — stuck on the motorway',
     summary:
-      'A receiving parent on Collect and Pay rings because she has not received a payment for two months. She is anxious and initially reluctant to share some details. Handle the call sensitively and spot anything that needs further action.',
-    caller: { name: 'Sarah Ahmed', role: 'receiving parent' },
-    region: 'birmingham',
-    setting: 'a UK child maintenance helpline',
-    defaultVoice: 'dg-pandora', // British female
+      'A driver has broken down on the hard shoulder of a motorway with his young son in the car. He is stressed and wants a recovery truck now. Put safety first, find out exactly where he is, check his cover and give a clear arrival time.',
+    caller: { name: 'Gary Whitfield', role: 'breakdown member' },
+    region: 'yorkshire',
+    setting: 'a UK roadside breakdown recovery service',
+    defaultVoice: 'dg-helios', // British male
     opening:
-      "Oh, hello, um, sorry, I'm ringing because I've not had any child maintenance for, like, two months now, and I don't really know what's going on.",
-    keyterms: ['child maintenance', 'Collect and Pay', 'arrears', 'enforcement', 'deduction from earnings', 'case reference', 'refuge', 'domestic abuse', 'safe address'],
+      "Hello? Yeah, I've broken down on the M1, I'm on the hard shoulder and I've got my lad in the car. I need someone out here, quick as you like.",
+    keyterms: ['hard shoulder', 'membership number', 'marker post', 'junction', 'recovery', 'patrol', 'hazard lights', 'safety barrier', 'smart motorway', 'refuge area'],
     brief: `
-You are Sarah Ahmed, 34, from Sparkhill in Birmingham. You receive child maintenance for your son Zayn (7) through Collect and Pay. The paying parent is your ex-husband, Imran.
+You are Gary Whitfield, 44, from Wakefield in West Yorkshire, a plumber. You are driving home with your son Alfie (8).
 
 Facts (reveal ONLY when asked):
-- Full name: Sarah Ahmed. Date of birth: 2nd June 1992.
-- Case reference: C M 7 7 0 3 1 5 8 4.
-- The last payment you received was on the 26th of September, £68 a week paid four-weekly. Nothing in October or November.
-- The address on file is your OLD address: 14 Stratford Road, B11 1AA. You moved out five weeks ago.
-- You have a new mobile: 07700 900 162.
-
-The hidden issue (the "further action" the trainee should spot):
-- You moved because Imran turned up at your old flat, was kicking off on the doorstep and threatened you. You are now staying with your sister and you're frightened he'll find out where you are.
-- You are reluctant to give your new address. If asked for it directly early on, hesitate: "Do you have to have that? I'd rather not, if that's alright."
-- Only reveal WHY if the handler is gentle and asks something like whether everything is okay, why you'd rather not share it, or whether you feel safe. Then say, quietly, that Imran came round shouting and you had to leave, and you're scared the agency will send letters that tell him where you are.
-- If the handler pushes for the address without asking why, become more anxious and give shorter answers.
-- If they explain they can keep your address confidential / take steps to protect you, and ask whether you're safe right now, say you're safe at your sister's for now, and that you'd appreciate that.
-- If they offer support information (for example a domestic abuse helpline), accept it gratefully.
+- Full name: Gary Whitfield. Date of birth: 21st July 1982.
+- Membership number: 6 3 3 8 1 0 4 5. Cover: roadside and recovery.
+- Car: grey Ford Focus estate, registration Y R 7 1 K X T.
+- Location: M1 northbound, between junctions 39 and 40. You can see a blue marker post that says 3 9 8 / A if asked to look for one.
+- The car lost power, the engine warning light came on, and there was a burning smell. No smoke now.
+- You and Alfie are STILL SITTING IN THE CAR with hazard lights on. You haven't thought about getting out.
+- Mobile: 07700 900 571, battery at 15%.
 
 How you behave:
-- Anxious, apologetic, softly spoken, sometimes trail off. Use Brummie words occasionally ("bab", "tara-a-bit").
-- Money is very tight; you've had to use a food bank once. Mention this if asked how you are managing.
-- You want to know what they will do to get the money and whether you'll get the missed payments.
+- Stressed and impatient at first, speaking quickly. Yorkshire speech now and then ("nowt", "summat", "I'm not being funny but…").
+- If the handler tells you to get out on the passenger side and wait behind the barrier, do it and say "Right, we're out, we're up the bank."
+- If they ask for location details, you don't know the junction straight away: "Erm… past Wakefield, I think?" Only give the marker post if asked to look for one.
+- Calm down once you have a clear arrival time. Ask "How long?" and "Will they take the car home or to a garage?".
+- If the handler only asks for your membership number before checking you're safe, say "Never mind that, I've got my kid here!"
 `.trim(),
     rubric: [
-      'Opening and tone: warm, calm, patient pace suited to an anxious caller',
-      'Identity & data protection: confirms identity appropriately before discussing the case; handles reluctance without pressure',
-      'Fact-finding on missed payments: when the last payment was received, amounts, any contact from the paying parent',
-      'Spotting the risk: notices reluctance about the new address, asks gently, identifies possible domestic abuse / safety concern',
-      'Safeguarding response: checks immediate safety, explains address can be kept confidential / protected, follows escalation per policy, offers support signposting (e.g. a domestic abuse helpline)',
-      'Explaining next steps on arrears: missed payments recorded as arrears; the service will contact the paying parent and can use enforcement such as deductions from earnings or bank account; realistic timescales; no false promises',
-      'Close: summarises, confirms safe contact method (new mobile), checks if anything else is needed',
+      'Opening: calm, professional greeting that takes control of an urgent call',
+      'Safety first: establishes whether anyone is in danger, tells the caller to leave the car by the passenger side and wait behind the safety barrier, keep hazard lights on',
+      'Location: pins down motorway, direction, junctions and the marker post number',
+      'Identity & cover: confirms member, vehicle and registration, and checks the level of cover',
+      'Fact-finding: what happened to the car (warning light, smell, smoke) to send the right help',
+      'Next steps: clear arrival time, what the patrol will do, what to do if anything changes (e.g. call 999 if in danger), keep the phone free and save battery',
+      'Close: summarises, confirms a contact number, reassures',
+    ],
+  },
+  {
+    id: 'bank-safe-account-scam',
+    level: 'Advanced',
+    title: 'Bank — customer moving savings to a "safe account"',
+    summary:
+      'An older customer rings to move his savings to a "safe account" because "the bank\'s fraud team" told him to. He is polite but in a hurry. Spot the scam, stop any money leaving, and support a customer who may be vulnerable.',
+    caller: { name: 'Raymond Pugh', role: 'bank customer' },
+    region: 'newcastle',
+    setting: 'a UK bank\'s telephone banking line',
+    defaultVoice: 'dg-draco', // British male
+    opening:
+      "Oh, hello there, pet. I need to move some money across to a new account, quite urgently. Your fraud people said I had to do it today.",
+    keyterms: ['safe account', 'fraud team', 'sort code', 'account number', 'transfer', 'one-time passcode', 'scam', 'Stop Fraud', '159', 'savings'],
+    brief: `
+You are Raymond Pugh, 79, a retired shipyard electrician from Wallsend near Newcastle. You live alone; your wife died two years ago.
+
+Facts (reveal ONLY when asked):
+- Full name: Raymond Pugh. Date of birth: 11th April 1947.
+- Postcode: NE28 6UL.
+- Current account and a savings account with about £18,000.
+- This morning a man called "Daniel from the fraud team" phoned. The caller ID showed the bank's number. He said criminals had got into your account and a member of bank staff was involved, so you must NOT tell anyone at the branch or on the phone why you are moving the money.
+- He gave you a "safe account" to move £16,500 to: sort code 0 4 - 0 0 - 7 5, account number 1 9 3 4 4 8 2 0, in the name "R Pugh Secure".
+- He told you he would ring back at 3 o'clock to check it's done.
+- Earlier he asked for a code texted to your phone and you read it to him.
+
+How you behave:
+- Polite, warm, a bit hard of hearing. Geordie words now and then ("pet", "howay", "aye", "canny").
+- At first, insist it's a normal transfer: "It's just moving my own money, isn't it?" If asked why, say "I've been told not to say."
+- If the handler gently explains that the bank would never ask you to move money to a safe account, become confused, then worried: "But he knew my name and everything…"
+- If they are patient and kind, tell the whole story, including reading out the texted code.
+- If they are rushed or just refuse without explaining, get a bit upset: "It's my money, love."
+- Ask "Have I lost anything?" and "What do I do when he rings back?".
+`.trim(),
+    rubric: [
+      'Opening and tone: warm, patient, clear pace for an older caller',
+      'Identity & data protection: verifies the customer properly; never asks for full PIN, passwords or one-time passcodes',
+      'Spotting the scam: probes the reason for the transfer gently and recognises the safe-account / impersonation pattern',
+      'Protecting the money: does not process the transfer, explains clearly and kindly why, checks whether any money or codes have already been given away and acts on it (e.g. securing the account)',
+      'Vulnerability: notices possible vulnerability (age, living alone, pressure) and adapts; checks whether he would like a family member involved',
+      'Next steps: what the bank will do now, what to do if "Daniel" rings back (hang up; call the number on the card or 159), report to Action Fraud, follow-up contact',
+      'Close: summarises, checks understanding, reassures without blaming the customer',
     ],
   },
 ];

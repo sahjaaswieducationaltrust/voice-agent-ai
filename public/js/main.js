@@ -59,11 +59,23 @@ async function loadCalls() {
   $$('#accent-strip [data-region]').forEach((b) => (b.onclick = () => go(`lab/${b.dataset.region}`)));
 }
 
+// "How a call works": the model behind each step, as configured on the server.
+function renderModels() {
+  const m = options.models ?? {};
+  const stt = options.stt.find((o) => o.id === sttChoice());
+  $('#m-stt').textContent = stt?.label ?? '—';
+  $('#m-caller').textContent = m.caller ?? '—';
+  $('#m-voice').textContent = m.clone?.length ? `${m.voice}, or a cloned voice` : m.voice ?? '—';
+  $('#m-scoring').textContent = m.scoring ?? '—';
+}
+
 function renderSttSelect() {
   const sel = $('#stt-select');
   const current = sttChoice();
+  // Only engines that work on this server.
   sel.innerHTML = options.stt
-    .map((o) => `<option value="${esc(o.id)}" ${o.id === current ? 'selected' : ''} ${o.available ? '' : 'disabled'}>${esc(o.label)}${o.available ? '' : ' (unavailable)'}</option>`)
+    .filter((o) => o.available)
+    .map((o) => `<option value="${esc(o.id)}" ${o.id === current ? 'selected' : ''}>${esc(o.label)}</option>`)
     .join('');
   const hint = () => {
     const o = options.stt.find((x) => x.id === sel.value);
@@ -72,6 +84,7 @@ function renderSttSelect() {
   sel.onchange = () => {
     setSttChoice(sel.value);
     hint();
+    renderModels();
     toast(`Next calls use ${sel.selectedOptions[0].textContent}.`);
   };
   hint();
@@ -85,10 +98,10 @@ async function loadHealth() {
       `<div class="h-row" title="${esc(s.detail)}"><i class="pip ${s.ok ? 'ok' : optional ? 'off' : 'err'}"></i>${label}<span>${s.ok ? 'OK' : optional ? 'off' : 'check'}</span></div>`;
     const on = (s) => (s.device ? ` (${s.device.toUpperCase()})` : '');
     box.innerHTML = [
-      row(h.deepgram.mode === 'self-hosted' ? 'Deepgram (self-hosted)' : 'Deepgram (cloud)', h.deepgram),
+      row(h.deepgram.mode === 'self-hosted' ? 'Deepgram (self-hosted)' : 'Deepgram', h.deepgram),
       row(`Audio service${on(h.audio)}`, h.audio, !h.audio.configured),
       row(`CosyVoice${on(h.cosyvoice)}`, h.cosyvoice, !h.cosyvoice.configured),
-      row(`AI model (${esc(h.llm.provider ?? 'llm')})`, h.llm),
+      row(`AI model (${esc({ openai_compatible: 'OpenAI', anthropic: 'Claude', bedrock: 'Bedrock' }[h.llm.provider] ?? h.llm.provider ?? 'LLM')})`, h.llm),
     ].join('');
     const dn = $('#replay-denoise');
     if (dn && !h.audio.ok) {
@@ -103,7 +116,7 @@ async function loadHealth() {
 
 async function boot() {
   regions = await api('/api/regions');
-  await Promise.all([loadLexicon(), loadCalls(), loadOptions().then(renderSttSelect)]);
+  await Promise.all([loadLexicon(), loadCalls(), loadOptions().then(() => { renderSttSelect(); renderModels(); })]);
   window.addEventListener('hashchange', route);
   route();
   loadHealth();

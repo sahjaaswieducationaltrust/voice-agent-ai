@@ -159,8 +159,22 @@ app.get('/api/options', (_req, res) => {
     cloneEngines: CLONE_ENGINES.map((id) => ({ id, label: engineLabel(id), available: enabledCloneEngines().includes(id) })),
     llm: `${config.llm.provider} / ${config.llm.model}`,
     maxCallMinutes: config.limits.maxCallMinutes,
+    models: modelSummary(),
   });
 });
+
+// Which model does each job, in plain words for the "How a call works" strip.
+function modelSummary() {
+  const { provider, model, assessModel, baseUrl } = config.llm;
+  const vendor = { anthropic: 'Claude', bedrock: 'Claude on Bedrock', openai_compatible: baseUrl && !/api\.openai\.com/.test(baseUrl) ? 'Self-hosted' : 'OpenAI' }[provider] ?? provider;
+  return {
+    caller: `${vendor} ${model}`,
+    scoring: `${vendor} ${assessModel}`,
+    voice: 'Deepgram Aura-2',
+    clone: enabledCloneEngines().map(engineLabel),
+    denoise: audioServiceEnabled() ? 'DeepFilterNet' : null,
+  };
+}
 
 app.get('/api/scenarios', (_req, res) => {
   res.json(SCENARIOS.map((s) => publicPersona({ ...s, kind: 'scenario' })));
