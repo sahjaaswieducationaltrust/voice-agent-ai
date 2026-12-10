@@ -1,0 +1,7 @@
+# Service layer only. CosyVoice's own dependencies come from its repository's
+# requirements.txt (installed in the Dockerfile from the cloned repo).
+fastapi==0.118.*
+uvicorn[standard]==0.37.*
+python-multipart==0.0.20
+soundfile==0.13.*
+huggingface_hub

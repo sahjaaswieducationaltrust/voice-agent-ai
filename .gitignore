@@ -2,3 +2,27 @@ node_modules/
 .env
 data/voices.json
 data/uploads/
+data/calls/
+
+# audio service
+services/audio/.venv/
+services/audio/data/
+__pycache__/
+*.pyc
+
+# deployment secrets / models
+deploy/.env
+deploy/deepgram/models/*
+!deploy/deepgram/models/.gitkeep
+data/audit/
+data/voice-samples/
+
+# CosyVoice service
+services/cosyvoice/.venv/
+services/cosyvoice/data/
+services/cosyvoice/pretrained_models/
+
+# evaluation: downloaded corpora, prepared audio and run outputs
+eval/data/openslr83/
+eval/work*/
+eval/results/

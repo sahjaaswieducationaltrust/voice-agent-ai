@@ -1,0 +1,14 @@
+# Self-hosted audio services: voice cloning (Chatterbox) + noise removal (DeepFilterNet).
+# torch/torchaudio 2.6.0 are pinned by chatterbox-tts for Python 3.10–3.13, and also
+# avoid DeepFilterNet's import error with torchaudio >= 2.9.
+chatterbox-tts==0.1.7
+deepfilternet==0.5.6
+fastapi==0.118.*
+uvicorn[standard]==0.37.*
+python-multipart==0.0.20
+soundfile==0.13.*
+# resemble-perth (Chatterbox watermark) still imports pkg_resources
+setuptools<81
+# Whisper STT (MIT) + Silero VAD (MIT)
+faster-whisper==1.2.*
+silero-vad==6.*

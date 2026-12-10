@@ -1,0 +1,13 @@
+# Run the audio service on an NVIDIA GPU (needed for live calls with cloned
+# voices). Requires the NVIDIA driver and NVIDIA Container Toolkit on the host.
+services:
+  audio:
+    environment:
+      AUDIO_DEVICE: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

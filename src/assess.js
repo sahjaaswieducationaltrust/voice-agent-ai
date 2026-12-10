@@ -1,23 +1,7 @@
-// Post-call coaching feedback: Claude scores the trainee against the scenario rubric.
+// Post-call coaching feedback: the scoring model (ASSESS_MODEL, through the same
+// LLM provider as the caller) scores the trainee against the scenario rubric.
 
-import Anthropic from '@anthropic-ai/sdk';
-
-let client;
-function getClient() {
-  // Created lazily so the server can start (and run calls) without Claude credentials.
-  client ??= new Anthropic();
-  return client;
-}
-
-// Can we reach Claude with the configured credentials? (models.list is free)
-export async function checkClaude() {
-  try {
-    await getClient().models.list({ limit: 1 });
-    return { ok: true, detail: 'Connected' };
-  } catch (err) {
-    return { ok: false, detail: err.status === 401 ? 'Credentials rejected' : 'Not configured: set ANTHROPIC_API_KEY or run ant auth login' };
-  }
-}
+import { completeJson } from './llm.js';
 
 const ASSESSMENT_SCHEMA = {
   type: 'object',
@@ -85,17 +69,5 @@ Notes:
 ${transcript || '(no speech was captured)'}
 </transcript>`;
 
-  const response = await getClient().beta.messages.create({
-    model: process.env.ASSESS_MODEL || 'claude-opus-5-5',
-    max_tokens: 16000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: ASSESSMENT_SCHEMA } },
-    messages: [{ role: 'user', content: prompt }],
-  });
-
-  if (response.stop_reason === 'refusal') throw new Error('The assessment request was declined by the model.');
-  if (response.stop_reason === 'max_tokens') throw new Error('The assessment was cut off; try again.');
-  const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  return JSON.parse(text);
+  return completeJson({ prompt, schema: ASSESSMENT_SCHEMA });
 }

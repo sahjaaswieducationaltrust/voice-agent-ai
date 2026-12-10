@@ -82,3 +82,23 @@ export function compareWords(expected, heard) {
   const hits = marks.filter((m) => m.ok).length;
   return { accuracy: a.length ? Math.round((hits / a.length) * 100) : 0, marks };
 }
+
+// ---------------------------------------------------------------------------
+// Call options from the server (speech-to-text engines, clone engines) and the
+// trainer's speech-to-text choice, kept in this browser.
+// ---------------------------------------------------------------------------
+export const options = { stt: [], cloneEngines: [], llm: '', maxCallMinutes: 30 };
+
+export async function loadOptions() {
+  Object.assign(options, await api('/api/options'));
+  return options;
+}
+
+export function sttChoice() {
+  const saved = localStorage.getItem('stt');
+  const usable = options.stt.filter((o) => o.available);
+  if (usable.some((o) => o.id === saved)) return saved;
+  return (usable.find((o) => o.default) ?? usable[0])?.id ?? '';
+}
+
+export const setSttChoice = (id) => localStorage.setItem('stt', id);

@@ -3,11 +3,12 @@
 
 import { slangGuidance, sttKeyterms } from './uk-slang.js';
 import { voiceForPersona, speakConfig, findVoice, BUILT_IN_VOICES } from './voices.js';
+import { config } from './config.js';
 
 export const INPUT_SAMPLE_RATE = 16000; // browser mic -> Deepgram
 export const OUTPUT_SAMPLE_RATE = 24000; // Deepgram -> browser speaker
 
-function callerPrompt(p) {
+export function callerPrompt(p) {
   return `
 You are role-playing a CALLER phoning ${p.setting || 'a UK customer service line'}. The person you are talking to is a trainee call handler practising their skills. Never break character, never mention that you are an AI, a simulation or a role-play, and never act as the call handler.
 
@@ -27,17 +28,24 @@ Spoken-conversation rules (your words are converted to speech):
 }
 
 function thinkConfig(p) {
-  const type = process.env.LLM_PROVIDER || 'anthropic';
-  const model = process.env.LLM_MODEL || 'claude-haiku-5-5';
-  const think = { provider: { type, model }, prompt: callerPrompt(p) };
+  const { provider, model, baseUrl, apiKey } = config.llm;
+  if (provider === 'openai_compatible') {
+    const think = { provider: { type: 'open_ai', model, temperature: 0.8 }, prompt: callerPrompt(p) };
+    // Your own OpenAI-compatible server (vLLM, Ollama...). Without LLM_BASE_URL,
+    // Deepgram uses its managed OpenAI access.
+    if (baseUrl) {
+      think.endpoint = { url: `${baseUrl}/chat/completions`, headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {} };
+    }
+    return think;
+  }
+  const think = { provider: { type: 'anthropic', model }, prompt: callerPrompt(p) };
   // Bring-your-own Anthropic key: Deepgram calls Claude with your key.
-  if (type === 'anthropic' && process.env.ANTHROPIC_API_KEY) {
+  if (process.env.ANTHROPIC_API_KEY) {
     think.endpoint = {
       url: 'https://api.anthropic.com/v1/messages',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY },
     };
   }
-  if (type === 'open_ai') think.provider.temperature = 0.8;
   return think;
 }
 
@@ -53,8 +61,8 @@ export function buildAgentSettings(p) {
       provider: {
         type: 'deepgram',
         version: 'v1',
-        model: process.env.STT_MODEL || 'nova-3',
-        language: process.env.STT_LANGUAGE || 'en-GB',
+        model: config.stt.model,
+        language: config.stt.language,
         keyterms: sttKeytermsFor(p),
       },
     },

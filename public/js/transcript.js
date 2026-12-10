@@ -20,6 +20,13 @@ function stripOverlap(done, text) {
   for (let k = Math.min(dw.length, norm.length); k > 0; k--) {
     if (dw.slice(-k).join(' ') === norm.slice(0, k).join(' ')) return tokens.slice(k).join(' ');
   }
+  // Two speech-to-text streams can disagree on a word or two ("Hiya" / "Hi"):
+  // if most of a longer fragment is already in the committed text, it's a repeat.
+  const words = norm.filter(Boolean);
+  if (words.length >= 3) {
+    const tail = new Set(dw.slice(-(words.length + 4)));
+    if (words.filter((w) => tail.has(w)).length / words.length >= 0.7) return '';
+  }
   return text;
 }
 
