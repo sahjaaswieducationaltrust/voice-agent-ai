@@ -271,6 +271,7 @@ h3.good { color: var(--good); } h3.warn { color: var(--warn); } h3.bad { color: 
 .engine-checks { display: flex; gap: 16px; flex-wrap: wrap; font-weight: 400; }
 .engine-checks label { display: flex; gap: 6px; align-items: center; color: var(--ink); }
 .engine-checks label.off { color: var(--dim); }
+.form.locked { opacity: 0.55; pointer-events: none; user-select: none; }
 tr.unavailable td { opacity: .55; }
 
 /* ---------- Brand, "how a call works", section heads ---------- */

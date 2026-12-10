@@ -95,11 +95,14 @@ async function loadCloneStatus() {
   const submit = $('#clone-form button[type=submit]');
   const checks = $('#clone-engines');
   const form = $('#clone-form');
-  form.hidden = !state.cloning;
-  $('#clone-note').hidden = !state.cloning;
+  // With no clone engine connected, show the form as a locked preview so people can see what cloning asks for.
+  form.classList.toggle('locked', !state.cloning);
+  for (const el of form.elements) el.disabled = !state.cloning;
   if (!state.cloning) {
-    checks.innerHTML = '';
-    box.innerHTML = '<div class="clone-off">Cloning is switched off on this server. It needs the self-hosted voice service (Chatterbox or CosyVoice), which runs on a GPU machine. The stock voices above work without it.</div>';
+    checks.innerHTML = ['Chatterbox Turbo', 'CosyVoice 3']
+      .map((name) => `<label class="off"><input type="checkbox" disabled />${name}</label>`)
+      .join('');
+    box.innerHTML = '<div class="clone-off"><b>Preview only.</b> Cloning needs the self-hosted voice service (Chatterbox or CosyVoice) on a GPU machine, which isn\'t connected to this server yet. The stock voices above work without it.</div>';
     return;
   }
   try {
