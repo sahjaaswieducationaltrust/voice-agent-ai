@@ -114,7 +114,23 @@ async function loadHealth() {
   }
 }
 
+// Signed-in user and Log out (hidden when sign-in is off, e.g. local use).
+async function loadUser() {
+  const me = await api('/api/me');
+  if (!me.authEnabled || !me.user) return;
+  $('#user-name').textContent = me.user;
+  $('#user-avatar').textContent = initials(me.user) || '?';
+  $('#user-box').hidden = false;
+  $('#logout-btn').addEventListener('click', async () => {
+    if (isCallActive() && !confirm('A call is in progress. End it and log out?')) return;
+    hangUpSilently?.();
+    await fetch('/api/logout', { method: 'POST' }).catch(() => {});
+    location.replace('/login.html?signedout=1');
+  });
+}
+
 async function boot() {
+  loadUser().catch(() => {});
   regions = await api('/api/regions');
   await Promise.all([loadLexicon(), loadCalls(), loadOptions().then(() => { renderSttSelect(); renderModels(); })]);
   window.addEventListener('hashchange', route);

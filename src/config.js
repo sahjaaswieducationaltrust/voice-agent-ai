@@ -73,7 +73,13 @@ function buildConfig() {
     env: str('NODE_ENV', 'development'),
     port: int('PORT', 3000),
     logFormat: oneOf('LOG_FORMAT', ['text', 'json'], 'text'),
-    auth: { user: str('DEMO_USER', 'demo'), password: str('DEMO_PASSWORD') },
+    // Sign-in (src/auth.js). Off when no password is set.
+    auth: {
+      user: str('DEMO_USER', 'demo'),
+      password: str('DEMO_PASSWORD'),
+      users: str('DEMO_USERS'), // more people: "name:password,name2:password2"
+      sessionHours: int('SESSION_HOURS', 12),
+    },
 
     deepgram: deepgramConfig(),
     aws: {
@@ -172,7 +178,7 @@ export function configSummary() {
     cosyvoice: c.cosyvoice.url || 'not configured',
     guardrails: c.guardrails.url || 'built-in (audit + masking)',
     limits: `${c.limits.maxConcurrentCalls} calls, ${c.limits.maxCallMinutes} min, idle ${c.limits.idleSeconds}s`,
-    auth: c.auth.password ? 'basic auth on' : 'off',
+    auth: c.auth.password || c.auth.users ? `sign-in on (session ${c.auth.sessionHours}h)` : 'off',
   };
 }
 

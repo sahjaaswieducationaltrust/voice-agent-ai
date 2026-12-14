@@ -183,7 +183,7 @@ The **audio service** (`services/audio`, port 8800) offers `GET /health`, `GET/P
 
 - **Keys stay on the server.** The browser talks only to this server.
 - **Self-hosting keeps audio in-house.** With `DEEPGRAM_URL` set, a self-hosted LLM and the audio service, no call audio or transcript leaves your network. The exceptions are Claude scoring, if you keep it, and Deepgram's licence check, which sends usage metadata, not audio.
-- **Optional login.** `DEMO_USER` and `DEMO_PASSWORD` put basic auth on every page, API call and WebSocket. `/healthz` and `/readyz` stay open for probes.
+- **Sign-in and log out** (`src/auth.js`). Set `DEMO_PASSWORD` (with `DEMO_USER`, and `DEMO_USERS=name:password,...` for more people) and every page, API call and WebSocket needs signing in on `/login.html`. The session cookie is HttpOnly, SameSite=Lax and Secure over HTTPS; sessions end after `SESSION_HOURS` idle, on server restart, or with **Log out** (bottom of the sidebar), which ends them on the server too. Five wrong passwords lock that address out for a minute. Sign-ins, failures and log-outs go to the audit log. Scripts can still send Basic credentials. `/healthz` and `/readyz` stay open for probes.
 - **Consent for cloned voices.** Cloning requires the speaker's name and a confirmation. Both are stored with the voice on the app and on the audio service. Removing a voice deletes its reference audio.
 - **Headers:** `nosniff`, `X-Frame-Options: DENY`, and a `Permissions-Policy` that allows the microphone only on this site.
 - **Guardrails:** the gateway checks the trainee's transcript, the LLM input and every sentence the caller speaks. No checks run yet: set `GUARDRAILS_URL` to plug in a service (`GUARDRAILS_ON_ERROR` = `open` or `closed`).
