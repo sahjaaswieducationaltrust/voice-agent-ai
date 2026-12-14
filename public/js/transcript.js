@@ -206,9 +206,10 @@ export class Convo {
     this.#renderUser();
   }
   // Authoritative text for one of your speaking turns (from the voice agent).
-  userCommit(text) {
+  // `full`: the text is the whole turn so far (re-masked by the server), not a new piece.
+  userCommit(text, full = false) {
     const u = this.#ensureUser();
-    u.committed = [u.committed, text.trim()].filter(Boolean).join(' ');
+    u.committed = full ? text.trim() : [u.committed, text.trim()].filter(Boolean).join(' ');
     u.finals = '';
     u.interim = '';
     this.#renderUser();

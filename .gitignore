@@ -26,3 +26,4 @@ services/cosyvoice/pretrained_models/
 eval/data/openslr83/
 eval/work*/
 eval/results/
+data/consent-signing.key

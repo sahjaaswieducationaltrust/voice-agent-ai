@@ -92,6 +92,10 @@ input[type=file] { color: var(--muted); font-size: 13px; }
 .table td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
 .tag.clone { color: var(--slang); border-color: #4b3a6b; }
+.tag.ok { color: var(--good); border-color: rgba(34, 197, 94, 0.4); }
+.tag.blocked { color: var(--bad); border-color: rgba(239, 68, 68, 0.45); }
+.consent-box { background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--good); border-radius: 10px; padding: 10px 14px; margin: 8px 0 12px; font-size: 13px; display: grid; gap: 6px; }
+.consent-box q { font-style: italic; color: var(--ink); }
 
 /* ---------- Scenario list ---------- */
 .scenario-list { display: grid; gap: 12px; }
@@ -199,6 +203,7 @@ input[type=file] { color: var(--muted); font-size: 13px; }
 .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
 .sys { align-self: center; font-size: 12px; color: var(--dim); background: var(--panel-2); padding: 4px 12px; border-radius: 999px; animation: rise .3s ease; }
 mark.slang { background: transparent; color: var(--slang); border-bottom: 1px dashed var(--slang); cursor: help; }
+mark.pii { background: rgba(250, 204, 21, 0.14); color: inherit; border-radius: 4px; padding: 0 3px; border-bottom: 1px dashed #facc15; cursor: help; }
 .ts { font-size: 11px; color: var(--dim); margin-top: 4px; display: block; }
 
 /* ---------- Recorded calls ---------- */

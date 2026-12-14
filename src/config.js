@@ -123,6 +123,19 @@ function buildConfig() {
       // open = allow if the guardrail service is down; closed = block.
       onError: oneOf('GUARDRAILS_ON_ERROR', ['open', 'closed'], 'open'),
       maskStoredTranscripts: bool('MASK_STORED_TRANSCRIPTS', true),
+      // Mask personal data live: on screen, in scoring and before the LLM.
+      maskLiveTranscripts: bool('MASK_LIVE_TRANSCRIPTS', true),
+      // dummy = standard fake value in the same format; label = "[NI number]".
+      piiStyle: oneOf('PII_MASK_STYLE', ['dummy', 'label'], 'dummy'),
+    },
+
+    cloneGuard: {
+      // Voices belong to one tenant (organisation); a voice from another tenant is never used.
+      tenantId: str('TENANT_ID', 'default'),
+      // Signs consent records (HMAC-SHA256). Unset: a key is generated in DATA_DIR on first use.
+      consentKey: str('CONSENT_SIGNING_KEY'),
+      // The speaker must read the consent statement aloud in one of the samples.
+      requireSpokenConsent: bool('CLONE_REQUIRE_SPOKEN_CONSENT', true),
     },
 
     limits: {

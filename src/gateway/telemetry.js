@@ -80,4 +80,6 @@ export function metricsText() {
 describe('voice_stage_seconds', 'Time per stage of a conversational turn, by stage and provider');
 describe('voice_provider_requests_total', 'Model calls through the gateway, by kind, provider and outcome');
 describe('voice_guardrail_events_total', 'Guardrail decisions, by stage and action');
+describe('voice_pii_masked_total', 'Personal data replaced in call transcripts, by kind and speaker');
+describe('voice_clone_guard_total', 'Voice cloning guardrail decisions, by rule and outcome');
 describe('voice_calls_total', 'Calls started, by engine');

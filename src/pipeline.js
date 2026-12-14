@@ -20,6 +20,7 @@
 
 import { gateway } from './gateway/index.js';
 import { observe } from './gateway/telemetry.js';
+import { forDisplay } from './gateway/guardrails.js';
 import { SentenceSplitter } from './llm.js';
 
 export const OUTPUT_SAMPLE_RATE = 24000;
@@ -111,7 +112,8 @@ export function startPipelineCall({ system, opening, voice, fallbackVoice, sttPr
     heard = [];
     if (!userSpeaking) startUserTurn(); // a short final ("yes") that never showed as interim
     userSpeaking = false;
-    history.push({ role: 'user', content: text });
+    // The LLM only ever sees the masked text: real personal data never leaves for the model.
+    history.push({ role: 'user', content: forDisplay(text) });
     onTurn('user', text);
     emit({ type: 'ConversationText', role: 'user', content: text });
     respond({ turnEndedAt: Date.now() });
