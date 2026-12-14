@@ -27,6 +27,7 @@ import {
 } from './src/audio-service.js';
 import { LINE_PRESETS, applyLine, pcm16ToFloat, floatToPcm16, encodeWav } from './src/dsp.js';
 import * as voices from './src/voices.js';
+import { login, logout, currentUser, authEnabled } from './src/auth.js';
 import { SAMPLES_DIR, consentStatement, heardConsent, signConsent, writeConsent, sha256, guardVoice, forgetVoice, tenantId } from './src/clone-guard.js';
 
 const MAX_CALL_MS = config.limits.maxCallMinutes * 60 * 1000;
@@ -45,20 +46,9 @@ function logger(scope) {
 }
 const log = logger('server');
 
-// ---------------------------------------------------------------------------
-// Optional basic auth for public demos
-// ---------------------------------------------------------------------------
-function authorised(header) {
-  const { user, password } = config.auth;
-  if (!password) return true;
-  if (!header?.startsWith('Basic ')) return false;
-  const expected = Buffer.from(`${user}:${password}`);
-  const given = Buffer.from(header.slice(6), 'base64');
-  return given.length === expected.length && crypto.timingSafeEqual(given, expected);
-}
-
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1); // Azure App Service terminates HTTPS in front of the app
 app.use((_req, res, next) => {
   res.set({
     'X-Content-Type-Options': 'nosniff',
@@ -78,11 +68,25 @@ app.get('/readyz', async (_req, res) => {
   res.status(dg.ok ? 200 : 503).json({ ok: dg.ok, deepgram: dg.detail, activeCalls: activeCalls.size });
 });
 
-app.use((req, res, next) => {
-  if (authorised(req.headers.authorization)) return next();
-  res.set('WWW-Authenticate', 'Basic realm="Voice Trainer"').status(401).send('Authentication required');
-});
+// ---- Sign-in (src/auth.js) ----
 app.use(express.json({ limit: '2mb' }));
+// Open without signing in: the login page and what it needs.
+const PUBLIC_PATHS = new Set(['/login.html', '/js/login.js', '/styles.css', '/favicon.svg']);
+app.post('/api/login', login);
+app.post('/api/logout', logout);
+app.get('/api/me', (req, res) => res.json({ user: currentUser(req), authEnabled: authEnabled() }));
+app.use((req, res, next) => {
+  if (PUBLIC_PATHS.has(req.path)) return next();
+  const user = currentUser(req);
+  if (user) {
+    req.user = user;
+    return next();
+  }
+  if (req.path.startsWith('/api/') || req.path === '/metrics') return res.status(401).json({ error: 'Please sign in.' });
+  res.redirect(302, `/login.html${req.path === '/' ? '' : `?next=${encodeURIComponent(req.originalUrl)}`}`);
+});
+// Signed-in users skip the login page.
+app.get('/login.html', (req, res, next) => (authEnabled() && currentUser(req) ? res.redirect(302, '/') : next()));
 // Prometheus metrics: per-stage timings, provider calls, guardrail decisions.
 app.get('/metrics', (_req, res) => res.type('text/plain; version=0.0.4').send(metricsText()));
 app.use(express.static('public'));
@@ -523,7 +527,7 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 
 server.on('upgrade', (req, socket, head) => {
   const { pathname } = new URL(req.url, 'http://localhost');
-  if (!['/ws/call', '/ws/listen'].includes(pathname) || !authorised(req.headers.authorization)) {
+  if (!['/ws/call', '/ws/listen'].includes(pathname) || !currentUser(req)) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     return socket.destroy();
   }

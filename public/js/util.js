@@ -8,6 +8,11 @@ export const clock = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:
 
 export async function api(path, opts = {}) {
   const res = await fetch(path, opts);
+  // Session ended (logged out elsewhere, expired or server restarted): back to sign-in.
+  if (res.status === 401 && !path.startsWith('/api/login')) {
+    location.replace(`/login.html?next=${encodeURIComponent(location.pathname + location.hash)}`);
+    throw new Error('Please sign in again.');
+  }
   const type = res.headers.get('content-type') || '';
   const data = type.includes('application/json') ? await res.json() : await res.blob();
   if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
