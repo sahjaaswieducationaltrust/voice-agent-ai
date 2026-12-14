@@ -97,6 +97,10 @@ async function loadCloneStatus() {
   const form = $('#clone-form');
   // With no clone engine connected, show the form as a locked preview so people can see what cloning asks for.
   form.classList.toggle('locked', !state.cloning);
+  const statement = () => state.consent?.statement.replace('[full name]', form.consentSpeaker.value.trim() || '[full name]') ?? '';
+  $('#consent-box').hidden = !state.consent?.spoken;
+  $('#consent-statement').textContent = statement();
+  form.consentSpeaker.oninput = () => ($('#consent-statement').textContent = statement());
   for (const el of form.elements) el.disabled = !state.cloning;
   if (!state.cloning) {
     checks.innerHTML = ['Chatterbox Turbo', 'CosyVoice 3']
@@ -125,7 +129,7 @@ async function loadCloneStatus() {
 function render() {
   const { assignments, scenarios, regions } = state;
   const inUse = new Set(Object.values(assignments));
-  const voices = state.voices.filter((v) => v.available !== false || inUse.has(v.id));
+  const voices = state.voices.filter((v) => v.available !== false || v.blocked || inUse.has(v.id));
   const regionName = Object.fromEntries(regions.map((r) => [r.id, r.title]));
 
   $$('.region-select').forEach((s) => {
@@ -147,11 +151,11 @@ function render() {
 
   $('#voice-table tbody').innerHTML = voices
     .map(
-      (v) => `<tr class="${v.available === false ? 'unavailable' : ''}" title="${v.available === false ? 'Not available: its service is not configured or not reachable' : esc(v.voiceId)}">
+      (v) => `<tr class="${v.available === false ? 'unavailable' : ''}" title="${v.blocked ? esc(v.blocked) : v.available === false ? 'Not available: its service is not configured or not reachable' : esc(v.voiceId)}">
         <td>${esc(v.label)} ${v.source === 'cloned' ? '<span class="tag clone">cloned</span>' : v.builtIn ? '<span class="tag">stock</span>' : ''}</td>
         <td class="muted">${esc(regionName[v.region] ?? (v.builtIn ? 'Standard British' : '—'))}</td>
-        <td>${esc(engineName(v))}${v.meta?.denoised ? ' <span class="tag">denoised</span>' : ''}${v.available === false ? ' <span class="tag">unavailable</span>' : ''}</td>
-        <td class="muted">${v.builtIn ? 'Stock voice' : v.consent ? `${esc(v.consent.speaker)}, ${new Date(v.consent.confirmedAt).toLocaleDateString('en-GB')}` : '—'}</td>
+        <td>${esc(engineName(v))}${v.meta?.denoised ? ' <span class="tag">denoised</span>' : ''}${v.blocked ? ' <span class="tag blocked">blocked</span>' : v.available === false ? ' <span class="tag">unavailable</span>' : ''}</td>
+        <td class="muted">${v.builtIn ? 'Stock voice' : v.consent ? `${esc(v.consent.speaker)}, ${new Date(v.consent.confirmedAt).toLocaleDateString('en-GB')}${v.consent.recordHash ? ` <span class="tag ok" title="Signed consent record${v.consent.spoken ? ', spoken statement verified' : ''}">signed${v.consent.spoken ? ' · spoken' : ''}</span>` : ''}` : '—'}</td>
         <td>${v.builtIn ? '' : `<button class="btn small ghost" data-remove="${esc(v.id)}">Remove</button>`}</td></tr>`,
     )
     .join('');

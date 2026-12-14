@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import { guardVoice, tenantId } from './clone-guard.js';
 
 const DATA_FILE = path.resolve(config.dataDir, 'voices.json');
 const PROVIDERS = ['deepgram', 'polly', 'clone'];
@@ -48,12 +49,15 @@ function save(store) {
 
 export function listVoices() {
   const store = load();
-  const usable = store.voices.filter((v) => PROVIDERS.includes(v.provider));
+  // Only this tenant's voices exist here (voices from before tenants count as 'default').
+  const usable = store.voices.filter((v) => PROVIDERS.includes(v.provider) && (v.tenantId ?? 'default') === tenantId());
   return { voices: [...BUILT_IN_VOICES, ...usable], assignments: store.assignments };
 }
 
+// A voice that can be used: cloned voices must pass the cloning guardrails (clone-guard.js).
 export function findVoice(id) {
-  return listVoices().voices.find((v) => v.id === id);
+  const voice = listVoices().voices.find((v) => v.id === id);
+  return voice && guardVoice(voice).ok ? voice : undefined;
 }
 
 export function addVoice({ label, provider, engine, voiceId, consent, source, region, meta }) {
@@ -62,6 +66,7 @@ export function addVoice({ label, provider, engine, voiceId, consent, source, re
   const store = load();
   const voice = {
     id: `v-${crypto.randomUUID().slice(0, 8)}`,
+    tenantId: tenantId(),
     label: label.trim(),
     provider,
     ...(provider === 'clone' && { engine: engine ?? 'chatterbox' }),

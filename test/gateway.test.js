@@ -1,15 +1,71 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { maskPii, check } from '../src/gateway/guardrails.js';
+import { maskPii, check, forLiveDisplay } from '../src/gateway/guardrails.js';
+import { heardConsent, signConsent, consentStatement } from '../src/clone-guard.js';
 import { observe, count, metricsText } from '../src/gateway/telemetry.js';
 import { PcmUpsampler } from '../src/dsp.js';
 import { normalise, wordErrors, keytermHits, corpusWer } from '../eval/lib/wer.js';
 import { parseCsv } from '../eval/lib/util.js';
 
-test('maskPii hides UK personal data', () => {
-  const out = maskPii('My NI is QQ 12 34 56 C, email jo@example.co.uk, phone 07700 900123, postcode L4 7AB, sort code 20-00-00.');
-  assert.doesNotMatch(out, /QQ|example|07700|L4 7AB|20-00-00/);
-  assert.match(out, /\[NI number\].*\[email\].*\[phone number\].*\[postcode\].*\[sort code\]/);
+test('maskPii swaps UK personal data for standard dummy values', () => {
+  const found = [];
+  const out = maskPii('My NI is AB 12 34 56 C, email jo@gmail.com, phone 07912 345678, postcode L4 7AB, sort code 20-45-67.', { style: 'dummy', found });
+  assert.equal(out, 'My NI is QQ 12 34 56 C, email name@example.com, phone 07700 900000, postcode AA1 1AA, sort code 00-00-00.');
+  assert.deepEqual(found.sort(), ['email', 'ni', 'phone', 'postcode', 'sortCode']);
+});
+
+test('maskPii finds dates of birth, spoken or written', () => {
+  const m = (t) => maskPii(t, { style: 'dummy' });
+  assert.equal(m('my date of birth is 12th of March 1984'), 'my date of birth is 01/01/1900');
+  assert.equal(m('I was born on 3/7/1990.'), 'I was born on 01/01/1900.');
+  assert.equal(m('DOB: 14-02-85'), 'DOB: 01/01/1900');
+  assert.equal(m('my birthday is the 5th of June'), 'my birthday is 01/01/1900');
+  assert.equal(m('It was March 12th, 1979'), 'It was 01/01/1900');
+  // A recent date with no birth words is left alone.
+  assert.equal(m('Payment was due on 1 March 2025'), 'Payment was due on 1 March 2025');
+});
+
+test('maskPii is stable and supports labels', () => {
+  const once = maskPii('NI AB 12 34 56 C, card 4111 1111 1111 1111, account number 12345678', { style: 'dummy' });
+  assert.equal(maskPii(once, { style: 'dummy' }), once);
+  assert.match(once, /0000 0000 0000 0000.*account number 00000000/);
+  assert.equal(maskPii('my NI is AB 12 34 56 C', { style: 'label' }), 'my NI is [NI number]');
+});
+
+test('maskPii understands numbers spoken as words', () => {
+  const m = (t) => maskPii(t, { style: 'dummy' });
+  assert.equal(
+    m('my NI is a b one two three four five six c and my date of birth is the twelfth of March nineteen eighty four'),
+    'my NI is QQ 12 34 56 C and my date of birth is 01/01/1900',
+  );
+  assert.equal(m('call me on oh seven nine one two three four five six seven eight'), 'call me on 07700 900000');
+  assert.equal(m('born on the twenty-first of June two thousand and five'), 'born on 01/01/1900');
+  assert.equal(m('DOB is the 03/12/1984'), 'DOB is 01/01/1900');
+  // Ordinary words stay as they were said.
+  const plain = 'One of my kids is two, and wait a second, on the first of the month I pay twenty pounds.';
+  assert.equal(m(plain), plain);
+});
+
+test('live pieces hide digit runs but keep dummies', () => {
+  assert.equal(forLiveDisplay('my number is AB123456'), 'my number is AB•••');
+  assert.equal(forLiveDisplay('QQ 12 34 56 C and 07700 900000'), 'QQ 12 34 56 C and 07700 900000');
+});
+
+test('spoken consent is recognised in a transcript', () => {
+  const ok = heardConsent('I, Jamie Clarke, agree to my voice being cloned for caseworker training.', 'Jamie Clarke');
+  assert.equal(ok.ok, true);
+  assert.equal(ok.nameHeard, true);
+  const no = heardConsent('Hello, this is just a test recording of my voice.', 'Jamie Clarke');
+  assert.equal(no.ok, false);
+  assert.deepEqual(no.missing, ['agree', 'cloned', 'training']);
+  assert.match(consentStatement('Jamie Clarke'), /^I, Jamie Clarke, agree/);
+});
+
+test('consent records are signed and changes break the signature', () => {
+  const a = signConsent({ speaker: 'Jamie', samples: [{ file: 's.wav', sha256: 'x' }] });
+  const b = signConsent({ samples: [{ sha256: 'x', file: 's.wav' }], speaker: 'Jamie' });
+  assert.equal(a.signature, b.signature); // key order doesn't matter
+  assert.notEqual(signConsent({ speaker: 'Someone else', samples: a.samples }).signature, a.signature);
 });
 
 test('built-in guardrail allows and never throws', async () => {

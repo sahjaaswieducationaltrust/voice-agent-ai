@@ -126,7 +126,7 @@ export async function startAiCall(query, card = {}) {
       case 'ConversationText':
         if (msg.role === 'assistant') callerTurn().ui.addText(msg.content);
         else {
-          screen.convo.userCommit(msg.content);
+          screen.convo.userCommit(msg.content, msg.full);
           screen.convo.typing(true);
           screen.status('Caller is thinking…');
         }

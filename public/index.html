@@ -147,12 +147,18 @@
       <div class="panel">
           <h3>Clone a voice from a recording</h3>
           <p class="muted small" id="clone-note">Upload 10–20 seconds of one person speaking clearly, with no music. The new voice can then be given to any caller above.</p>
+          <div class="consent-box" id="consent-box" hidden>
+            <b>Spoken consent required.</b> In one of the samples, the speaker reads aloud:
+            <q id="consent-statement"></q>
+            <span class="muted">The server checks the recording for this statement, then stores a signed consent record. Without it, cloning is refused.</span>
+          </div>
           <div id="clone-status" class="muted small"></div>
           <form id="clone-form" class="form">
             <label class="field">Voice name <input type="text" name="label" placeholder="e.g. Danny, Scouse male" required /></label>
             <label class="field">Accent / region <select name="region" class="region-select"></select></label>
             <label class="field">Audio samples <input type="file" name="samples" accept="audio/*" multiple required /></label>
             <label class="field">Whose voice is this? <input type="text" name="consentSpeaker" placeholder="Speaker's full name" required /></label>
+            <label class="field">Consent collected by <input type="text" name="collectedBy" placeholder="Your full name" required /></label>
             <div class="field">Clone with <div class="engine-checks" id="clone-engines"></div></div>
             <label class="check"><input type="checkbox" name="denoise" value="true" checked /><span>Remove background noise first</span></label>
             <label class="check"><input type="checkbox" name="consentConfirmed" value="true" required /><span>The speaker has agreed to their voice being cloned for this training tool.</span></label>

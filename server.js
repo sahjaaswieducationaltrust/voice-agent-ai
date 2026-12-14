@@ -18,7 +18,7 @@ import { transcribeAudio, checkDeepgram } from './src/deepgram.js';
 import { checkLlm } from './src/llm.js';
 import { startPipelineCall } from './src/pipeline.js';
 import { gateway, awsLikelyConfigured } from './src/gateway/index.js';
-import { forStorage } from './src/gateway/guardrails.js';
+import { forStorage, forDisplay, forLiveDisplay, maskTurn } from './src/gateway/guardrails.js';
 import { audit } from './src/gateway/audit.js';
 import { metricsText, gauge, count } from './src/gateway/telemetry.js';
 import {
@@ -27,11 +27,11 @@ import {
 } from './src/audio-service.js';
 import { LINE_PRESETS, applyLine, pcm16ToFloat, floatToPcm16, encodeWav } from './src/dsp.js';
 import * as voices from './src/voices.js';
+import { SAMPLES_DIR, consentStatement, heardConsent, signConsent, writeConsent, sha256, guardVoice, forgetVoice, tenantId } from './src/clone-guard.js';
 
 const MAX_CALL_MS = config.limits.maxCallMinutes * 60 * 1000;
 const IDLE_MS = config.limits.idleSeconds * 1000;
 const CALLS_DIR = path.resolve(config.dataDir, 'calls');
-const SAMPLES_DIR = path.resolve(config.dataDir, 'voice-samples');
 
 // ---------------------------------------------------------------------------
 // Logging (LOG_FORMAT=json for log shippers)
@@ -220,7 +220,11 @@ app.get('/api/lexicon', (_req, res) => res.json(lexicon()));
 app.get('/api/voices', (_req, res) => {
   const lib = voices.listVoices();
   res.json({
-    voices: lib.voices.map((v) => ({ ...v, available: gateway.tts.available(v) })),
+    voices: lib.voices.map((v) => {
+      const guard = guardVoice(v);
+      return { ...v, available: gateway.tts.available(v) && guard.ok, blocked: guard.ok ? null : guard.reason };
+    }),
+    consent: { spoken: config.cloneGuard.requireSpokenConsent, statement: consentStatement('') },
     assignments: lib.assignments,
     scenarios: SCENARIOS.map((s) => ({ key: s.id, title: s.title, caller: s.caller.name, defaultVoice: s.defaultVoice })),
     regions: REGIONS.map((r) => ({ key: `region:${r.id}`, id: r.id, title: `${r.name} (${r.place})`, caller: r.persona.name, defaultVoice: r.defaultVoice })),
@@ -250,39 +254,82 @@ const upload = (maxMb, maxFiles) =>
 
 // What a clone reference says. CosyVoice needs this transcript; it comes from
 // Deepgram, or from Whisper when Deepgram isn't available.
+async function sampleTranscript(file) {
+  if (!(config.deepgram.mode === 'cloud' && !config.deepgram.apiKey)) {
+    return (await transcribeAudio(file.buffer, file.mimetype, { diarize: false })).transcript;
+  }
+  return (await whisperTranscribe(file.buffer, file.mimetype)).text;
+}
+
 async function referenceTranscript(file) {
   try {
-    if (!(config.deepgram.mode === 'cloud' && !config.deepgram.apiKey)) {
-      return (await transcribeAudio(file.buffer, file.mimetype, { diarize: false })).transcript;
-    }
-    return (await whisperTranscribe(file.buffer, file.mimetype)).text;
+    return await sampleTranscript(file);
   } catch (err) {
     throw badRequest(`Could not transcribe the sample for CosyVoice: ${err.message}`);
   }
 }
 
+// Cloning guardrail 1: the speaker must read the consent statement in one of the samples.
+async function findSpokenConsent(files, speaker) {
+  let last = null;
+  for (const [i, f] of files.entries()) {
+    let transcript;
+    try {
+      transcript = await sampleTranscript(f);
+    } catch (err) {
+      throw badRequest(`Could not check the spoken consent (speech recognition failed: ${err.message}).`);
+    }
+    const heard = heardConsent(transcript, speaker);
+    if (heard.ok) return { sample: i + 1, transcript, nameHeard: heard.nameHeard };
+    last = heard;
+  }
+  throw badRequest(
+    `No spoken consent found. One sample must have the speaker reading: "${consentStatement(speaker)}"` +
+      (last?.missing.length ? ` (not heard: ${last.missing.join(', ')}).` : '.'),
+  );
+}
+
 // The engine-neutral master copy: original samples + consent, so a voice can be
 // re-cloned on another engine later without asking the speaker again.
+// Cloning guardrail 3: the consent record is signed (HMAC) and holds a SHA-256 of each
+// sample, so a changed record or sample blocks the voice. Returns the record's hash.
 function keepSamples(groupId, files, record) {
   const dir = path.join(SAMPLES_DIR, groupId);
   fs.mkdirSync(dir, { recursive: true });
-  files.forEach((f, i) => fs.writeFileSync(path.join(dir, `sample-${i + 1}${path.extname(f.originalname) || '.wav'}`), f.buffer));
-  fs.writeFileSync(path.join(dir, 'consent.json'), JSON.stringify(record, null, 2));
+  const samples = files.map((f, i) => {
+    const file = `sample-${i + 1}${path.extname(f.originalname) || '.wav'}`;
+    fs.writeFileSync(path.join(dir, file), f.buffer);
+    return { file, sha256: sha256(f.buffer), bytes: f.buffer.length };
+  });
+  return writeConsent(groupId, signConsent({ group: groupId, ...record, samples }));
 }
 
 // Clone a voice on one or more self-hosted engines. The browser converts samples to WAV first.
 app.post('/api/voices/clone', upload(20, 5).array('samples', 5), wrap(async (req, res) => {
-  const { label, region, consentSpeaker, consentConfirmed, denoise } = req.body ?? {};
+  const { label, region, consentSpeaker, consentConfirmed, collectedBy, denoise } = req.body ?? {};
   if (consentConfirmed !== 'true') throw badRequest('You must confirm the speaker has given permission for their voice to be cloned.');
   if (!label?.trim()) throw badRequest('Give the voice a name.');
+  if (!consentSpeaker?.trim()) throw badRequest("Give the speaker's full name.");
+  if (!collectedBy?.trim()) throw badRequest('Give your name as the person who collected the consent.');
   if (!req.files?.length) throw badRequest('Upload at least one audio sample.');
   const requested = String(req.body?.engines || 'chatterbox').split(',').map((e) => e.trim()).filter(Boolean);
   const engines = requested.filter((e) => enabledCloneEngines().includes(e));
   if (!engines.length) throw badRequest(`No clone engine available for: ${requested.join(', ')}. Check the audio services.`);
-  const speaker = consentSpeaker?.trim() || label.trim();
-  const consent = { speaker, confirmedAt: new Date().toISOString() };
+  const speaker = consentSpeaker.trim();
+  const spoken = config.cloneGuard.requireSpokenConsent ? await findSpokenConsent(req.files, speaker) : null;
+  const confirmedAt = new Date().toISOString();
   const groupId = crypto.randomUUID().slice(0, 8);
-  keepSamples(groupId, req.files, { label: label.trim(), consent, region: region || null });
+  const recordHash = keepSamples(groupId, req.files, {
+    label: label.trim(),
+    region: region || null,
+    speaker,
+    collectedBy: collectedBy.trim(),
+    confirmedAt,
+    statement: consentStatement(speaker),
+    spokenConsent: spoken ? { sample: spoken.sample, transcript: spoken.transcript, nameHeard: spoken.nameHeard } : null,
+  });
+  const consent = { speaker, collectedBy: collectedBy.trim(), confirmedAt, spoken: Boolean(spoken), recordHash };
+  audit('consent_signed', { group: groupId, tenantId: tenantId(), speaker, spoken: Boolean(spoken), recordHash });
 
   const created = [];
   const failed = [];
@@ -336,6 +383,7 @@ app.post('/api/voices/clone', upload(20, 5).array('samples', 5), wrap(async (req
 
 app.delete('/api/voices/:id', wrap(async (req, res) => {
   const voice = voices.removeVoice(req.params.id);
+  forgetVoice(req.params.id);
   if (voice?.provider === 'clone') {
     await deleteClone(voice.engine ?? 'chatterbox', voice.voiceId).catch((err) => log('clone delete', err.message));
   }
@@ -488,7 +536,15 @@ wss.on('connection', (browser, req) => {
   return handleCall(browser, url.searchParams);
 });
 
-const sendJson = (ws, obj) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
+// Every transcript line leaves the server with personal data masked, whoever said it.
+// Live pieces of a call also hide digit runs (see forLiveDisplay); accent practice
+// (keepDigits) compares the words with a script, so it only gets the standard masking.
+function screened(obj, { keepDigits = false } = {}) {
+  if (obj?.type === 'ConversationText' && obj.content) return { ...obj, content: forDisplay(obj.content) };
+  if (obj?.type === 'LiveTranscript' && obj.text) return { ...obj, text: keepDigits ? forDisplay(obj.text) : forLiveDisplay(obj.text) };
+  return obj;
+}
+const sendJson = (ws, obj, opts) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(screened(obj, opts)));
 
 // A call may ask for any enabled speech recognition engine; otherwise the default.
 function pickStt(params) {
@@ -513,7 +569,7 @@ function handleListen(browser, params) {
   const region = getRegion(params.get('region')) ? params.get('region') : null;
   const stt = gateway.stt.open(pickStt(params), {
     keyterms: sttKeyterms(region),
-    onEvent: (e) => sendJson(browser, e),
+    onEvent: (e) => sendJson(browser, e, { keepDigits: true }),
     onError: (err) => sendJson(browser, { type: 'Error', description: err.message }),
   });
   sendJson(browser, { type: 'ListenReady' });
@@ -553,7 +609,8 @@ function handleCall(browser, params) {
     maxMinutes: config.limits.maxCallMinutes, persona: publicPersona(persona),
   });
 
-  const addTurn = (role, content) => call.turns.push({ role, content, at: Date.now() - call.startedAt });
+  // Turns are kept masked, so scoring and the saved record never hold real personal data.
+  const addTurn = (role, content) => call.turns.push({ role, content: maskTurn(content, { callId, role }), at: Date.now() - call.startedAt });
 
   // Call length: a warning a minute before the limit, then a clean end.
   const warnAt = MAX_CALL_MS - 60000;
@@ -610,6 +667,8 @@ function handleCall(browser, params) {
   // ---- agent: the Deepgram Voice Agent runs the turn-taking ----
   function agentSession() {
     let ready = false;
+    let userRaw = ''; // the trainee's current turn so far, unmasked (never leaves the server)
+    let userTurn = null;
     // A second, independent STT stream of the trainee's mic so words appear on
     // screen while they speak (the Voice Agent only reports text after each turn).
     const liveStt = config.liveTranscript
@@ -637,6 +696,18 @@ function handleCall(browser, params) {
           ready = true;
           break;
         case 'ConversationText':
+          // The agent can split one spoken answer into several messages ("...a b one two
+          // three" | "four five six c"). They are joined before masking, so a number
+          // split across them is still found, and the screen gets the whole turn again.
+          if (msg.role === 'user') {
+            userRaw = userRaw ? `${userRaw} ${msg.content}` : msg.content;
+            if (userTurn) userTurn.content = forDisplay(userRaw);
+            else call.turns.push((userTurn = { role: 'user', content: forDisplay(userRaw), at: Date.now() - call.startedAt }));
+            return sendJson(browser, { ...msg, content: userRaw, full: true });
+          }
+          if (userTurn) userTurn.content = maskTurn(userRaw, { callId, role: 'user' }); // audited once per turn
+          userRaw = '';
+          userTurn = null;
           addTurn(msg.role, msg.content);
           break;
         case 'Error':

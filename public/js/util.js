@@ -46,19 +46,25 @@ export async function loadLexicon() {
 }
 
 // Returns { html, found: [{term, meaning, region}] }
+// Standard dummy values the server swaps in for personal data (src/gateway/guardrails.js DUMMY).
+const PII_DUMMIES = ['QQ 12 34 56 C', '01/01/1900', 'name@example.com', '0000 0000 0000 0000', '07700 900000', '00-00-00', '00000000', 'AA1 1AA'];
+const PII_LABELS = /\[(?:NI number|date of birth|email|card number|phone number|sort code|account number|postcode)\]/g;
+const piiRe = new RegExp(`${PII_DUMMIES.map((d) => d.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')}|${PII_LABELS.source}`, 'g');
+const escPii = (s) => esc(s).replace(piiRe, (m) => `<mark class="pii" title="Personal data hidden: a standard dummy value is shown">${m}</mark>`);
+
 export function highlight(text) {
-  if (!lexRe || !text) return { html: esc(text), found: [] };
+  if (!lexRe || !text) return { html: escPii(text ?? ''), found: [] };
   let html = '';
   let last = 0;
   const found = [];
   for (const m of text.matchAll(lexRe)) {
     const entry = lexMap.get(m[0].toLowerCase());
-    html += esc(text.slice(last, m.index));
+    html += escPii(text.slice(last, m.index));
     html += `<mark class="slang" title="${esc(`${entry.meaning} · ${entry.region}`)}">${esc(m[0])}</mark>`;
     last = m.index + m[0].length;
     found.push(entry);
   }
-  html += esc(text.slice(last));
+  html += escPii(text.slice(last));
   return { html, found };
 }
 
