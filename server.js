@@ -68,6 +68,13 @@ app.get('/readyz', async (_req, res) => {
   res.status(dg.ok ? 200 : 503).json({ ok: dg.ok, deepgram: dg.detail, activeCalls: activeCalls.size });
 });
 
+// Google Search Console ownership check (HTML-file method): set GOOGLE_SITE_VERIFICATION
+// to the file name Google gives (e.g. google1a2b3c4d.html). Open, no sign-in needed.
+const GOOGLE_VERIFY = (process.env.GOOGLE_SITE_VERIFICATION ?? '').trim().replace(/^\//, '');
+if (/^google[\w-]+\.html$/.test(GOOGLE_VERIFY)) {
+  app.get(`/${GOOGLE_VERIFY}`, (_req, res) => res.type('text/html').send(`google-site-verification: ${GOOGLE_VERIFY}`));
+}
+
 // ---- Sign-in (src/auth.js) ----
 app.use(express.json({ limit: '2mb' }));
 // Open without signing in: the login page and what it needs.
